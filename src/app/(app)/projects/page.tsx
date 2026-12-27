@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FormModal } from "@/components/FormModal";
+import { createProjectAction } from "@/app/actions/projects";
 import { prisma } from "@/lib/db";
 import { requirePageUser } from "@/lib/access";
 import { canEditProjects } from "@/lib/rbac";
@@ -21,9 +23,37 @@ export default async function ProjectsPage() {
           <p className="muted">Cell designs, configurations, BOM, and IO maps.</p>
         </div>
         {canEditProjects(user.role) ? (
-          <Link className="button" href="/projects/new">
-            New project
-          </Link>
+          <FormModal
+            title="New project"
+            action={createProjectAction}
+            submitLabel="Create project"
+            triggerLabel="New project"
+          >
+            <label>
+              Project name
+              <input name="name" required placeholder="Cell 12 — Pick from Infeed, Place to Rack" />
+            </label>
+            <label>
+              Customer
+              <input name="customer" />
+            </label>
+            <label>
+              Site
+              <input name="site" />
+            </label>
+            <label>
+              Description
+              <textarea name="description" rows={3} />
+            </label>
+            <label>
+              Revision label
+              <input name="revisionLabel" placeholder="A" />
+            </label>
+            <label>
+              Tags
+              <input name="tags" placeholder="robot-cell, pick-place" />
+            </label>
+          </FormModal>
         ) : null}
       </div>
       <div className="panel">

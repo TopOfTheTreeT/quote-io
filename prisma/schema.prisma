@@ -107,6 +107,7 @@ model Component {
   listPrice          Float?
   leadTimeDays       Int?
   datasheetUrl       String?
+  imageUrl           String?
   internalPartNumber String?
   approvalStatus     ApprovalStatus @default(DRAFT)
   notes              String?

@@ -1,7 +1,9 @@
 import { ProjectTabs } from "@/components/ProjectTabs";
 import { SectionTree } from "@/components/SectionTree";
+import { AddCatalogPartModal } from "@/components/AddCatalogPartModal";
+import { DeleteButton } from "@/components/DeleteButton";
+import { FormModal } from "@/components/FormModal";
 import {
-  addCatalogBomLineAction,
   addCustomBomLineAction,
   deleteBomLineAction,
   updateBomLineAction,
@@ -16,7 +18,7 @@ export default async function BomPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ config?: string; section?: string; view?: string; q?: string }>;
+  searchParams: Promise<{ config?: string; section?: string; view?: string }>;
 }) {
   const user = await requirePageUser();
   const { id } = await params;
@@ -40,23 +42,13 @@ export default async function BomPage({
       })
     : [];
 
-  const catalog = await prisma.component.findMany({
-    where: {
-      approvalStatus: "APPROVED",
-      ...(query.q
-        ? {
-            OR: [
-              { manufacturer: { contains: query.q } },
-              { mpn: { contains: query.q } },
-              { description: { contains: query.q } },
-            ],
-          }
-        : {}),
-    },
-    include: { category: true },
-    orderBy: [{ manufacturer: "asc" }, { mpn: "asc" }],
-    take: 50,
-  });
+  const [catalog, categories] = await Promise.all([
+    prisma.component.findMany({
+      where: { approvalStatus: "APPROVED" },
+      orderBy: [{ manufacturer: "asc" }, { mpn: "asc" }],
+    }),
+    prisma.componentCategory.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+  ]);
 
   const grouped =
     view === "manufacturer"
@@ -66,6 +58,8 @@ export default async function BomPage({
       : view === "section"
         ? Object.groupBy(lines, (line) => sectionPath(line.sectionId, project.sections))
         : { "All lines": lines };
+
+  const defaultSectionId = query.section ?? project.sections[0]?.id;
 
   return (
     <div>
@@ -112,54 +106,67 @@ export default async function BomPage({
         <div className="stack">
           {editable && configId ? (
             <div className="panel stack">
-              <form className="row" method="get">
-                <input type="hidden" name="config" value={configId} />
-                {query.section ? <input type="hidden" name="section" value={query.section} /> : null}
-                <input name="q" defaultValue={query.q ?? ""} placeholder="Search catalog MPN / manufacturer" />
-                <button className="secondary" type="submit">
-                  Search library
-                </button>
-              </form>
-              <form action={addCatalogBomLineAction} className="row">
-                <input type="hidden" name="projectId" value={id} />
-                <input type="hidden" name="configurationId" value={configId} />
-                <select name="componentId" required>
-                  {catalog.map((component) => (
-                    <option key={component.id} value={component.id}>
-                      {component.manufacturer} {component.mpn} — {component.description}
-                    </option>
-                  ))}
-                </select>
-                <select name="sectionId" defaultValue={query.section ?? project.sections[0]?.id} required>
-                  {project.sections.map((section) => (
-                    <option key={section.id} value={section.id}>
-                      {sectionPath(section.id, project.sections)}
-                    </option>
-                  ))}
-                </select>
-                <input name="quantity" type="number" min="0.01" step="0.01" defaultValue={1} />
-                <input name="tag" placeholder="Tag, e.g. CONV1_VFD" />
-                <button type="submit">Add catalog part</button>
-              </form>
-              <form action={addCustomBomLineAction} className="row">
-                <input type="hidden" name="projectId" value={id} />
-                <input type="hidden" name="configurationId" value={configId} />
-                <select name="sectionId" defaultValue={query.section ?? project.sections[0]?.id} required>
-                  {project.sections.map((section) => (
-                    <option key={section.id} value={section.id}>
-                      {sectionPath(section.id, project.sections)}
-                    </option>
-                  ))}
-                </select>
-                <input name="manufacturer" placeholder="Manufacturer" />
-                <input name="mpn" placeholder="MPN" />
-                <input name="description" placeholder="Custom description" required />
-                <input name="quantity" type="number" min="0.01" step="0.01" defaultValue={1} />
-                <input name="tag" placeholder="Tag" />
-                <button className="secondary" type="submit">
-                  Add custom line
-                </button>
-              </form>
+              <div className="panel-head">
+                <h2>Add BOM lines</h2>
+                <div className="row">
+                  <AddCatalogPartModal
+                    projectId={id}
+                    configurationId={configId}
+                    catalog={catalog}
+                    categories={categories}
+                    sections={project.sections.map((section) => ({
+                      id: section.id,
+                      label: sectionPath(section.id, project.sections),
+                    }))}
+                    defaultSectionId={defaultSectionId}
+                  />
+                  <FormModal
+                    title="Add custom line"
+                    action={addCustomBomLineAction}
+                    submitLabel="Add custom line"
+                    triggerLabel="Add custom line"
+                    triggerClassName="secondary"
+                    wide
+                  >
+                    <input type="hidden" name="projectId" value={id} />
+                    <input type="hidden" name="configurationId" value={configId} />
+                    <label>
+                      Section
+                      <select name="sectionId" defaultValue={defaultSectionId} required>
+                        {project.sections.map((section) => (
+                          <option key={section.id} value={section.id}>
+                            {sectionPath(section.id, project.sections)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Manufacturer
+                      <input name="manufacturer" />
+                    </label>
+                    <label>
+                      MPN
+                      <input name="mpn" />
+                    </label>
+                    <label>
+                      Description
+                      <input name="description" required />
+                    </label>
+                    <label>
+                      Quantity
+                      <input name="quantity" type="number" min="0.01" step="0.01" defaultValue={1} />
+                    </label>
+                    <label>
+                      Tag
+                      <input name="tag" />
+                    </label>
+                    <label>
+                      Notes
+                      <input name="notes" />
+                    </label>
+                  </FormModal>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -175,6 +182,7 @@ export default async function BomPage({
                     <th>MPN</th>
                     <th>Description</th>
                     <th>Qty</th>
+                    <th>Notes</th>
                     <th>Price</th>
                     <th></th>
                   </tr>
@@ -190,22 +198,8 @@ export default async function BomPage({
                         {line.isCustom ? <span className="badge custom">Custom</span> : null}
                       </td>
                       <td>{line.isCustom ? line.customDescription : line.component?.description}</td>
-                      <td>
-                        {editable ? (
-                          <form action={updateBomLineAction} className="row">
-                            <input type="hidden" name="id" value={line.id} />
-                            <input type="hidden" name="projectId" value={id} />
-                            <input type="hidden" name="sectionId" value={line.sectionId} />
-                            <input type="hidden" name="tag" value={line.tag ?? ""} />
-                            <input name="quantity" type="number" step="0.01" defaultValue={line.quantity} style={{ width: 72 }} />
-                            <button className="secondary" type="submit">
-                              Save
-                            </button>
-                          </form>
-                        ) : (
-                          line.quantity
-                        )}
-                      </td>
+                      <td>{line.quantity}</td>
+                      <td>{line.notes ?? "—"}</td>
                       <td>
                         {line.component?.listPrice != null
                           ? `$${(line.component.listPrice * line.quantity).toFixed(2)}`
@@ -213,13 +207,49 @@ export default async function BomPage({
                       </td>
                       <td>
                         {editable ? (
-                          <form action={deleteBomLineAction}>
-                            <input type="hidden" name="id" value={line.id} />
-                            <input type="hidden" name="projectId" value={id} />
-                            <button className="danger" type="submit">
-                              Delete
-                            </button>
-                          </form>
+                          <div className="row-actions">
+                            <FormModal
+                              title={`Edit ${line.tag ?? line.component?.mpn ?? line.customMpn ?? "BOM line"}`}
+                              action={updateBomLineAction}
+                              submitLabel="Save line"
+                              triggerIcon="edit"
+                              triggerAriaLabel={`Edit ${line.tag ?? line.component?.mpn ?? "BOM line"}`}
+                            >
+                              <input type="hidden" name="id" value={line.id} />
+                              <input type="hidden" name="projectId" value={id} />
+                              <label>
+                                Section
+                                <select name="sectionId" defaultValue={line.sectionId} required>
+                                  {project.sections.map((section) => (
+                                    <option key={section.id} value={section.id}>
+                                      {sectionPath(section.id, project.sections)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label>
+                                Tag
+                                <input name="tag" defaultValue={line.tag ?? ""} />
+                              </label>
+                              <label>
+                                Quantity
+                                <input name="quantity" type="number" step="0.01" defaultValue={line.quantity} />
+                              </label>
+                              <label>
+                                Notes
+                                <input name="notes" defaultValue={line.notes ?? ""} />
+                              </label>
+                            </FormModal>
+                            <DeleteButton
+                              action={deleteBomLineAction}
+                              title="Delete BOM line"
+                              message={`Delete ${line.tag ?? line.component?.mpn ?? line.customMpn ?? "this BOM line"}? Linked IO points will be unassigned.`}
+                              ariaLabel={`Delete ${line.tag ?? line.component?.mpn ?? "BOM line"}`}
+                            >
+                              <input type="hidden" name="id" value={line.id} />
+                              <input type="hidden" name="projectId" value={id} />
+                            </DeleteButton>
+                          </div>
                         ) : null}
                       </td>
                     </tr>

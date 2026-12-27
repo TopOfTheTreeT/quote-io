@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ProjectTabs } from "@/components/ProjectTabs";
+import { FormModal } from "@/components/FormModal";
 import { createConfigurationAction, setBaselineConfigurationAction } from "@/app/actions/projects";
 import { loadProject, requirePageUser } from "@/lib/access";
 import { canEditProjects } from "@/lib/rbac";
@@ -23,14 +24,24 @@ export default async function ConfigurationsPage({ params }: { params: Promise<{
     <div className="stack">
       <h1 className="page-title">{project.name}</h1>
       <ProjectTabs projectId={id} active="Configurations" />
-      {editable ? (
-        <form action={createConfigurationAction} className="panel row">
-          <input type="hidden" name="projectId" value={id} />
-          <input name="name" placeholder="Config B — Siemens" required />
-          <button type="submit">Add configuration</button>
-        </form>
-      ) : null}
-      <div className="panel">
+      <div className="panel stack">
+        <div className="panel-head">
+          <h2>Configurations</h2>
+          {editable ? (
+            <FormModal
+              title="Add configuration"
+              action={createConfigurationAction}
+              submitLabel="Add configuration"
+              triggerLabel="Add configuration"
+            >
+              <input type="hidden" name="projectId" value={id} />
+              <label>
+                Name
+                <input name="name" placeholder="Config B — Siemens" required />
+              </label>
+            </FormModal>
+          ) : null}
+        </div>
         <table>
           <thead>
             <tr>

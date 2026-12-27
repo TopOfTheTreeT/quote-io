@@ -48,8 +48,24 @@ export async function saveCategoryAction(formData: FormData) {
     parentId: text(formData, "parentId"),
   };
   if (!data.name) throw new Error("Category name is required");
+  if (id && data.parentId === id) throw new Error("A category cannot be its own parent");
   if (id) await prisma.componentCategory.update({ where: { id }, data });
   else await prisma.componentCategory.create({ data });
+  revalidatePath("/admin");
+  revalidatePath("/library");
+}
+
+export async function deleteCategoryAction(formData: FormData) {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const [childCount, componentCount] = await Promise.all([
+    prisma.componentCategory.count({ where: { parentId: id } }),
+    prisma.component.count({ where: { categoryId: id } }),
+  ]);
+  if (childCount || componentCount) {
+    throw new Error("Move or delete child categories and components before deleting this category");
+  }
+  await prisma.componentCategory.delete({ where: { id } });
   revalidatePath("/admin");
   revalidatePath("/library");
 }
@@ -66,6 +82,7 @@ export async function saveComponentAction(formData: FormData) {
     listPrice: numberOrNull(formData, "listPrice"),
     leadTimeDays: numberOrNull(formData, "leadTimeDays"),
     datasheetUrl: text(formData, "datasheetUrl"),
+    imageUrl: text(formData, "imageUrl"),
     internalPartNumber: text(formData, "internalPartNumber"),
     approvalStatus: String(formData.get("approvalStatus") ?? "DRAFT") as ApprovalStatus,
     notes: text(formData, "notes"),

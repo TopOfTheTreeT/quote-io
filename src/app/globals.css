@@ -167,6 +167,114 @@ button.danger {
   border-color: #9f1239;
 }
 
+button.icon-button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  justify-content: center;
+  background: white;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+button.icon-button:hover {
+  background: #f7f4ee;
+}
+
+button.icon-button.danger {
+  background: white;
+  color: #9f1239;
+  border-color: #fecdd3;
+}
+
+button.icon-button.danger:hover {
+  background: #fff1f2;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.panel-head h2 {
+  margin: 0;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: 0.45rem 0.75rem;
+  margin: 0;
+}
+
+.detail-list dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.detail-list dd {
+  margin: 0;
+}
+
+dialog.modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0;
+  width: min(560px, calc(100vw - 2rem));
+  height: fit-content;
+  max-height: calc(100vh - 2rem);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+dialog.modal.modal-wide {
+  width: min(760px, calc(100vw - 2rem));
+}
+
+dialog.modal.modal-xl {
+  width: min(1100px, calc(100vw - 2rem));
+}
+
+dialog.modal::backdrop {
+  background: rgba(28, 36, 48, 0.45);
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.modal-body {
+  padding: 1rem;
+  overflow: auto;
+  max-height: calc(100vh - 8rem);
+}
+
+.modal-actions {
+  justify-content: flex-end;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -265,9 +373,145 @@ th {
   width: min(420px, 100%);
 }
 
+.library-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.library-section-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.85rem;
+}
+
+.library-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.library-card-image {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #f7f4ee;
+}
+
+.library-card-image img {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+
+.library-card-body {
+  padding: 0.8rem 0.85rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.library-card-body h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.library-card-body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.library-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+}
+
+button.library-card-select {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  border-radius: 10px;
+}
+
+button.library-card-select .library-card {
+  height: 100%;
+}
+
+button.library-card-select.selected .library-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(15, 110, 107, 0.2);
+}
+
+.catalog-browse {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.85rem;
+  height: min(52vh, 520px);
+  overflow: hidden;
+}
+
+.catalog-browse-tree,
+.catalog-browse-grid {
+  overflow: auto;
+  min-height: 0;
+}
+
+.catalog-browse-tree {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.65rem;
+  background: white;
+}
+
+.catalog-browse-tree button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0.25rem 0.35rem;
+  border-radius: 4px;
+}
+
+.catalog-browse-tree button.selected {
+  background: #dceeed;
+}
+
+@media (max-width: 900px) {
+  .catalog-browse {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(70vh, 640px);
+  }
+}
+
 @media (max-width: 900px) {
   .shell,
   .workspace {
     grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
   }
 }

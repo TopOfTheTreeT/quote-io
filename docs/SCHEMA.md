@@ -49,7 +49,7 @@ Rfq 1──* RfqLine *──1 BomLine
 | User | FR-1, FR-2 | email, passwordHash, role |
 | Vendor | FR-10 | approved supplier list |
 | ComponentCategory | FR-10 | hierarchical taxonomy |
-| Component | FR-11–13 | manufacturer, MPN, UOM, approval, optional price/lead time/datasheet/IPN |
+| Component | FR-11–13 | manufacturer, MPN, UOM, approval, optional price/lead time/datasheet/image/IPN |
 | ComponentVendorSku | §5.1 | optional vendor cross-refs |
 | Project | FR-20, FR-22 | metadata + draft/active/archived |
 | ProjectMember | §5.2 | Owner / Editor / Viewer |

@@ -1,4 +1,7 @@
 import { ProjectTabs } from "@/components/ProjectTabs";
+import { DeleteButton } from "@/components/DeleteButton";
+import { FormModal } from "@/components/FormModal";
+import { IconSubmitButton } from "@/components/IconSubmitButton";
 import {
   createSectionAction,
   deleteSectionAction,
@@ -35,6 +38,7 @@ export default async function SectionsPage({ params }: { params: Promise<{ id: s
   ) =>
     nodes.map((section) => {
       const attached = (bomBySection[section.id] ?? 0) + (ioBySection[section.id] ?? 0);
+      const needsStrategy = Boolean(attached || section.children.length);
       return (
         <div key={section.id} className="panel stack" style={{ marginLeft: depth * 16 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
@@ -44,54 +48,71 @@ export default async function SectionsPage({ params }: { params: Promise<{ id: s
             </span>
           </div>
           {editable ? (
-            <div className="row">
-              <form action={renameSectionAction} className="row">
-                <input type="hidden" name="id" value={section.id} />
-                <input type="hidden" name="projectId" value={id} />
-                <input name="name" defaultValue={section.name} />
-                <button className="secondary" type="submit">
-                  Rename
-                </button>
-              </form>
+            <div className="row-actions" style={{ justifyContent: "flex-start" }}>
               <form action={reorderSectionAction}>
                 <input type="hidden" name="id" value={section.id} />
                 <input type="hidden" name="projectId" value={id} />
                 <input type="hidden" name="direction" value="up" />
-                <button className="secondary" type="submit">
-                  Up
-                </button>
+                <IconSubmitButton label={`Move ${section.name} up`} icon="up" />
               </form>
               <form action={reorderSectionAction}>
                 <input type="hidden" name="id" value={section.id} />
                 <input type="hidden" name="projectId" value={id} />
                 <input type="hidden" name="direction" value="down" />
-                <button className="secondary" type="submit">
-                  Down
-                </button>
+                <IconSubmitButton label={`Move ${section.name} down`} icon="down" />
               </form>
-              <form action={createSectionAction} className="row">
-                <input type="hidden" name="projectId" value={id} />
-                <input type="hidden" name="parentId" value={section.id} />
-                <input name="name" placeholder="Nested section" required />
-                <button className="secondary" type="submit">
-                  Add child
-                </button>
-              </form>
-              <form action={deleteSectionAction} className="row">
+              <FormModal
+                title={`Rename ${section.name}`}
+                action={renameSectionAction}
+                submitLabel="Save section"
+                triggerIcon="edit"
+                triggerAriaLabel={`Edit ${section.name}`}
+              >
                 <input type="hidden" name="id" value={section.id} />
                 <input type="hidden" name="projectId" value={id} />
-                {attached || section.children.length ? (
-                  <select name="strategy" defaultValue={section.parentId ? "move" : "delete"}>
-                    {section.parentId ? <option value="move">Move items to parent, then delete</option> : null}
-                    <option value="delete">Delete section and attached BOM/IO</option>
-                  </select>
+                <label>
+                  Name
+                  <input name="name" defaultValue={section.name} required />
+                </label>
+              </FormModal>
+              <FormModal
+                title={`Add child under ${section.name}`}
+                action={createSectionAction}
+                submitLabel="Add child"
+                triggerLabel="Add child"
+                triggerClassName="secondary"
+              >
+                <input type="hidden" name="projectId" value={id} />
+                <input type="hidden" name="parentId" value={section.id} />
+                <label>
+                  Nested section
+                  <input name="name" required />
+                </label>
+              </FormModal>
+              <DeleteButton
+                action={deleteSectionAction}
+                title={`Delete ${section.name}`}
+                message={
+                  needsStrategy
+                    ? `Delete section ${section.name}? Choose how to handle attached BOM, IO, and child sections.`
+                    : `Delete section ${section.name}? This cannot be undone.`
+                }
+                ariaLabel={`Delete ${section.name}`}
+              >
+                <input type="hidden" name="id" value={section.id} />
+                <input type="hidden" name="projectId" value={id} />
+                {needsStrategy ? (
+                  <label>
+                    Delete strategy
+                    <select name="strategy" defaultValue={section.parentId ? "move" : "delete"}>
+                      {section.parentId ? <option value="move">Move items to parent, then delete</option> : null}
+                      <option value="delete">Delete section and attached BOM/IO</option>
+                    </select>
+                  </label>
                 ) : (
                   <input type="hidden" name="strategy" value="delete" />
                 )}
-                <button className="danger" type="submit">
-                  Delete
-                </button>
-              </form>
+              </DeleteButton>
             </div>
           ) : null}
           {section.children.length
@@ -109,11 +130,23 @@ export default async function SectionsPage({ params }: { params: Promise<{ id: s
       <h1 className="page-title">{project.name}</h1>
       <ProjectTabs projectId={id} active="Sections" />
       {editable ? (
-        <form action={createSectionAction} className="panel row">
-          <input type="hidden" name="projectId" value={id} />
-          <input name="name" placeholder="Top-level section, e.g. Conveyance" required />
-          <button type="submit">Add section</button>
-        </form>
+        <div className="panel">
+          <div className="panel-head">
+            <h2>Sections</h2>
+            <FormModal
+              title="Add section"
+              action={createSectionAction}
+              submitLabel="Add section"
+              triggerLabel="Add section"
+            >
+              <input type="hidden" name="projectId" value={id} />
+              <label>
+                Top-level section
+                <input name="name" placeholder="Conveyance" required />
+              </label>
+            </FormModal>
+          </div>
+        </div>
       ) : null}
       {render(tree, 0)}
     </div>

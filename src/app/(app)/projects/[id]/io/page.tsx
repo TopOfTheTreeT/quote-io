@@ -1,11 +1,118 @@
 import { ProjectTabs } from "@/components/ProjectTabs";
 import { SectionTree } from "@/components/SectionTree";
+import { DeleteButton } from "@/components/DeleteButton";
+import { FormModal } from "@/components/FormModal";
 import { deleteIoPointAction, saveIoPointAction } from "@/app/actions/bom-io";
 import { loadProject, requirePageUser, selectedConfigurationId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { canEditProjects } from "@/lib/rbac";
 import { DATA_TYPES, IO_DIRECTION_LABELS, IO_DIRECTIONS, IO_TYPE_LABELS, IO_TYPES } from "@/lib/constants";
 import { sectionAndDescendantIds, sectionPath } from "@/lib/section-path";
+
+function IoPointFields({
+  projectId,
+  configurationId,
+  point,
+  sections,
+  devices,
+  defaultSectionId,
+}: {
+  projectId: string;
+  configurationId: string;
+  point?: {
+    id: string;
+    tag: string;
+    type: string;
+    direction: string;
+    dataType: string | null;
+    description: string | null;
+    notes: string | null;
+    sectionId: string;
+    bomLineId: string | null;
+    channelRef: string | null;
+  };
+  sections: Array<{ id: string; name: string; parentId: string | null; sortOrder: number }>;
+  devices: Array<{
+    id: string;
+    tag: string | null;
+    customMpn: string | null;
+    component: { mpn: string } | null;
+  }>;
+  defaultSectionId?: string;
+}) {
+  return (
+    <>
+      <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="configurationId" value={configurationId} />
+      {point ? <input type="hidden" name="id" value={point.id} /> : null}
+      <label>
+        IO tag
+        <input name="tag" defaultValue={point?.tag ?? ""} placeholder="Gripper_Closed" required />
+      </label>
+      <label>
+        Type
+        <select name="type" defaultValue={point?.type ?? "DI"}>
+          {IO_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {IO_TYPE_LABELS[type]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Direction
+        <select name="direction" defaultValue={point?.direction ?? "INPUT"}>
+          {IO_DIRECTIONS.map((direction) => (
+            <option key={direction} value={direction}>
+              {IO_DIRECTION_LABELS[direction]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Data type
+        <select name="dataType" defaultValue={point?.dataType ?? "BOOL"}>
+          {DATA_TYPES.map((dataType) => (
+            <option key={dataType}>{dataType}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Section
+        <select name="sectionId" defaultValue={point?.sectionId ?? defaultSectionId} required>
+          {sections.map((section) => (
+            <option key={section.id} value={section.id}>
+              {sectionPath(section.id, sections)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Device
+        <select name="bomLineId" defaultValue={point?.bomLineId ?? ""}>
+          <option value="">Device not assigned</option>
+          {devices.map((device) => (
+            <option key={device.id} value={device.id}>
+              {device.tag ?? device.component?.mpn ?? device.customMpn ?? device.id}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Channel
+        <input name="channelRef" defaultValue={point?.channelRef ?? ""} />
+      </label>
+      <label>
+        Description
+        <input name="description" defaultValue={point?.description ?? ""} />
+      </label>
+      <label>
+        Notes
+        <input name="notes" defaultValue={point?.notes ?? ""} />
+      </label>
+    </>
+  );
+}
 
 export default async function IoPage({
   params,
@@ -91,48 +198,26 @@ export default async function IoPage({
         />
         <div className="stack">
           {editable && configId ? (
-            <form action={saveIoPointAction} className="panel row">
-              <input type="hidden" name="projectId" value={id} />
-              <input type="hidden" name="configurationId" value={configId} />
-              <input name="tag" placeholder="IO tag, e.g. Gripper_Closed" required />
-              <select name="type" defaultValue="DI">
-                {IO_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {IO_TYPE_LABELS[type]}
-                  </option>
-                ))}
-              </select>
-              <select name="direction" defaultValue="INPUT">
-                {IO_DIRECTIONS.map((direction) => (
-                  <option key={direction} value={direction}>
-                    {IO_DIRECTION_LABELS[direction]}
-                  </option>
-                ))}
-              </select>
-              <select name="dataType" defaultValue="BOOL">
-                {DATA_TYPES.map((dataType) => (
-                  <option key={dataType}>{dataType}</option>
-                ))}
-              </select>
-              <select name="sectionId" defaultValue={query.section ?? project.sections[0]?.id} required>
-                {project.sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {sectionPath(section.id, project.sections)}
-                  </option>
-                ))}
-              </select>
-              <select name="bomLineId" defaultValue="">
-                <option value="">Device not assigned</option>
-                {devices.map((device) => (
-                  <option key={device.id} value={device.id}>
-                    {device.tag ?? device.component?.mpn ?? device.customMpn ?? device.id}
-                  </option>
-                ))}
-              </select>
-              <input name="channelRef" placeholder="Channel" />
-              <input name="description" placeholder="Description" />
-              <button type="submit">Add IO point</button>
-            </form>
+            <div className="panel">
+              <div className="panel-head">
+                <h2>IO points</h2>
+                <FormModal
+                  title="Add IO point"
+                  action={saveIoPointAction}
+                  submitLabel="Add IO point"
+                  triggerLabel="Add IO point"
+                  wide
+                >
+                  <IoPointFields
+                    projectId={id}
+                    configurationId={configId}
+                    sections={project.sections}
+                    devices={devices}
+                    defaultSectionId={query.section ?? project.sections[0]?.id}
+                  />
+                </FormModal>
+              </div>
+            </div>
           ) : null}
           <div className="panel">
             <table>
@@ -161,14 +246,34 @@ export default async function IoPage({
                     <td>{point.bomLine?.tag ?? point.bomLine?.component?.mpn ?? "—"}</td>
                     <td>{point.channelRef ?? "—"}</td>
                     <td>
-                      {editable ? (
-                        <form action={deleteIoPointAction}>
-                          <input type="hidden" name="id" value={point.id} />
-                          <input type="hidden" name="projectId" value={id} />
-                          <button className="danger" type="submit">
-                            Delete
-                          </button>
-                        </form>
+                      {editable && configId ? (
+                        <div className="row-actions">
+                          <FormModal
+                            title={`Edit ${point.tag}`}
+                            action={saveIoPointAction}
+                            submitLabel="Save IO point"
+                            triggerIcon="edit"
+                            triggerAriaLabel={`Edit ${point.tag}`}
+                            wide
+                          >
+                            <IoPointFields
+                              projectId={id}
+                              configurationId={configId}
+                              point={point}
+                              sections={project.sections}
+                              devices={devices}
+                            />
+                          </FormModal>
+                          <DeleteButton
+                            action={deleteIoPointAction}
+                            title={`Delete ${point.tag}`}
+                            message={`Delete IO point ${point.tag}? This cannot be undone.`}
+                            ariaLabel={`Delete ${point.tag}`}
+                          >
+                            <input type="hidden" name="id" value={point.id} />
+                            <input type="hidden" name="projectId" value={id} />
+                          </DeleteButton>
+                        </div>
                       ) : null}
                     </td>
                   </tr>

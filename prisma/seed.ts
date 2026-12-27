@@ -101,6 +101,7 @@ async function main() {
         listPrice: 1850,
         leadTimeDays: 21,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/cpu-embedded.jpg",
       },
       {
         manufacturer: "Beckhoff",
@@ -110,6 +111,7 @@ async function main() {
         listPrice: 210,
         leadTimeDays: 10,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/fieldbus-coupler.jpg",
       },
       {
         manufacturer: "Beckhoff",
@@ -119,6 +121,7 @@ async function main() {
         listPrice: 78,
         leadTimeDays: 7,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/digital-input.jpg",
       },
       {
         manufacturer: "Beckhoff",
@@ -128,6 +131,7 @@ async function main() {
         listPrice: 86,
         leadTimeDays: 7,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/digital-output.jpg",
       },
       {
         manufacturer: "Beckhoff",
@@ -137,6 +141,7 @@ async function main() {
         listPrice: 195,
         leadTimeDays: 14,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/safety-input.jpg",
       },
       {
         manufacturer: "Siemens",
@@ -146,6 +151,7 @@ async function main() {
         listPrice: 1720,
         leadTimeDays: 28,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/cpu-embedded.jpg",
       },
       {
         manufacturer: "Siemens",
@@ -155,6 +161,7 @@ async function main() {
         listPrice: 265,
         leadTimeDays: 14,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/fieldbus-coupler.jpg",
       },
       {
         manufacturer: "Siemens",
@@ -164,6 +171,7 @@ async function main() {
         listPrice: 92,
         leadTimeDays: 10,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/digital-input.jpg",
       },
       {
         manufacturer: "Siemens",
@@ -173,6 +181,7 @@ async function main() {
         listPrice: 104,
         leadTimeDays: 10,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/digital-output.jpg",
       },
       {
         manufacturer: "SEW-Eurodrive",
@@ -182,6 +191,7 @@ async function main() {
         listPrice: 640,
         leadTimeDays: 18,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/vfd.jpg",
       },
       {
         manufacturer: "Pilz",
@@ -191,6 +201,7 @@ async function main() {
         listPrice: 285,
         leadTimeDays: 12,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/safety-relay.jpg",
       },
       {
         manufacturer: "SICK",
@@ -200,6 +211,7 @@ async function main() {
         listPrice: 62,
         leadTimeDays: 5,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/inductive-sensor.jpg",
       },
       {
         manufacturer: "FANUC",
@@ -209,6 +221,7 @@ async function main() {
         listPrice: 28500,
         leadTimeDays: 56,
         approvalStatus: "APPROVED" as const,
+        imageUrl: "/library/robot-6axis.jpg",
       },
       {
         manufacturer: "Beckhoff",
@@ -218,6 +231,7 @@ async function main() {
         listPrice: 54,
         leadTimeDays: 7,
         approvalStatus: "DEPRECATED" as const,
+        imageUrl: "/library/digital-input.jpg",
       },
     ].map((component) =>
       prisma.component.create({

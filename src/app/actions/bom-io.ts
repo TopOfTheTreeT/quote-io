@@ -66,13 +66,14 @@ export async function updateBomLineAction(formData: FormData) {
   await requireEditor();
   const id = String(formData.get("id") ?? "");
   const projectId = String(formData.get("projectId") ?? "");
+  const sectionId = String(formData.get("sectionId") ?? "");
   await prisma.bomLine.update({
     where: { id },
     data: {
       quantity: Number(formData.get("quantity") ?? 1) || 1,
       tag: text(formData, "tag"),
       notes: text(formData, "notes"),
-      sectionId: String(formData.get("sectionId") ?? ""),
+      ...(sectionId ? { sectionId } : {}),
     },
   });
   revalidatePath(`/projects/${projectId}`);
