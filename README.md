@@ -73,7 +73,7 @@ Then switch `prisma/schema.prisma` datasource provider to `postgresql`, set `DAT
 
 ## Export contracts
 
-BOM, IO, RFQ, compare, and section-marker downloads use the column lists in INITIAL_PROMPT §8. Unassigned IO is exported with `DeviceAssigned=No`. Custom BOM lines are flagged with `CustomLineFlag=Yes`. RFQ packages snapshot BOM rows at issue time, write `IncludedOnRFQ` as `Yes` or `No`, and include incoterms. RFQ CSV downloads with an IO attachment are packaged as a ZIP of BOM and IO files.
+BOM, IO, RFQ, compare, and section-marker downloads use the column lists in INITIAL_PROMPT §8. Unassigned IO is exported with `DeviceAssigned=No`. Custom BOM lines are flagged with `CustomLineFlag=Yes`. RFQ packages snapshot BOM and attached IO at issue time. Vendor RFQ files include only eligible included lines and omit `CatalogId`, `UnitPrice`, `ExtendedPrice`, and `LeadTimeDays`. Internal RFQ downloads keep those fields and write `IncludedOnRFQ` as `Yes` or `No`. RFQ CSV downloads with an IO attachment are packaged as a ZIP of BOM and IO files. Empty packages cannot be downloaded.
 
 ## Out of scope in this build
 

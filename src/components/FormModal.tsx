@@ -4,6 +4,15 @@ import { useState } from "react";
 import { Modal } from "@/components/Modal";
 import { PencilIcon } from "@/components/icons";
 
+function isRedirectError(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    String((error as { digest?: string }).digest).startsWith("NEXT_REDIRECT")
+  );
+}
+
 export function FormModal({
   title,
   action,
@@ -28,6 +37,7 @@ export function FormModal({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <>
@@ -36,12 +46,22 @@ export function FormModal({
           type="button"
           className="icon-button"
           aria-label={triggerAriaLabel ?? `Edit ${title}`}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
         >
           <PencilIcon />
         </button>
       ) : (
-        <button type="button" className={triggerClassName} onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          className={triggerClassName}
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+        >
           {triggerLabel ?? title}
         </button>
       )}
@@ -49,12 +69,19 @@ export function FormModal({
         {open ? (
           <form
             action={async (formData) => {
-              await action(formData);
-              setOpen(false);
+              try {
+                setError(null);
+                await action(formData);
+                setOpen(false);
+              } catch (caught) {
+                if (isRedirectError(caught)) throw caught;
+                setError(caught instanceof Error ? caught.message : "Could not save");
+              }
             }}
             className="stack"
           >
             {children}
+            {error ? <p className="form-error">{error}</p> : null}
             <div className="row modal-actions">
               <button type="submit">{submitLabel}</button>
               <button type="button" className="secondary" onClick={() => setOpen(false)}>

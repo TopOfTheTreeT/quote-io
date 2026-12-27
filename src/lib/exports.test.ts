@@ -5,16 +5,23 @@ import {
   BOM_EXPORT_COLUMNS,
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
+  RFQ_VENDOR_EXPORT_COLUMNS,
   MARKER_EXPORT_COLUMNS,
 } from "@/lib/export-columns";
 import {
   buildBomExportRows,
   buildIoExportRows,
   buildRfqExportRows,
+  buildRfqIoExportRows,
   bomCsv,
   ioCsv,
   rfqSnapshotToBomExport,
+  rfqVendorCsv,
+  toVendorRfqRows,
 } from "@/lib/exports";
+import { expandExcludedCategoryIds } from "@/lib/rfq-categories";
+import { rfqIoSnapshot } from "@/lib/rfq-io-snapshot";
+import { ioMappingWarnings, isIoCapableDevice } from "@/lib/io-mapping";
 import { rfqLineEligible } from "@/lib/rfq-eligibility";
 import { zipStore } from "@/lib/zip";
 import { parseCatalogCsv } from "@/lib/catalog-import";
@@ -67,6 +74,16 @@ describe("export column contracts (§8)", () => {
     expect(RFQ_EXPORT_COLUMNS).toContain("Incoterms");
     expect(RFQ_EXPORT_COLUMNS).toContain("IncludedOnRFQ");
     expect(RFQ_EXPORT_COLUMNS.slice(0, BOM_EXPORT_COLUMNS.length)).toEqual([...BOM_EXPORT_COLUMNS]);
+  });
+
+  it("vendor RFQ columns omit internal price and catalog fields", () => {
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).not.toContain("CatalogId");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).not.toContain("UnitPrice");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).not.toContain("ExtendedPrice");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).not.toContain("LeadTimeDays");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).not.toContain("IncludedOnRFQ");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).toContain("MPN");
+    expect(RFQ_VENDOR_EXPORT_COLUMNS).toContain("Incoterms");
   });
 
   it("marker columns match the layout contract", () => {
@@ -238,6 +255,76 @@ describe("export row mapping", () => {
     expect(rfqRows[0].IncludedOnRFQ).toBe("No");
   });
 
+  it("strips prices from vendor RFQ rows and keeps them on internal rows", () => {
+    const bomRows = buildBomExportRows(
+      [
+        {
+          tag: "RB01",
+          quantity: 1,
+          uom: "ea",
+          notes: null,
+          isCustom: false,
+          customManufacturer: null,
+          customMpn: null,
+          customDescription: null,
+          sectionId: "sec-root-child",
+          component: {
+            id: "cat-2",
+            manufacturer: "FANUC",
+            mpn: "M-10iD",
+            description: "6-axis robot",
+            listPrice: 42000,
+            leadTimeDays: 30,
+          },
+        },
+      ],
+      sections,
+    );
+    const rfqRows = buildRfqExportRows(bomRows, {
+      vendorName: "Approved Integrator",
+      projectName: "Cell 12",
+      configurationName: "Config A — Beckhoff",
+      rfqDate: "2026-12-26",
+      requestedBy: "Taylor",
+      quoteByDate: "",
+      incoterms: "",
+      scopeNotes: "",
+      included: [true],
+    });
+    const vendorRows = toVendorRfqRows(rfqRows);
+    expect(rfqRows[0].UnitPrice).toBe(42000);
+    expect(vendorRows[0]).not.toHaveProperty("UnitPrice");
+    expect(vendorRows[0]).not.toHaveProperty("CatalogId");
+    expect(rfqVendorCsv(vendorRows).split("\r\n")[0]).toBe(RFQ_VENDOR_EXPORT_COLUMNS.join(","));
+  });
+
+  it("exports frozen RFQ IO from the issue-time snapshot", () => {
+    const snapshot = rfqIoSnapshot(
+      {
+        tag: "Gripper_Closed",
+        type: "DI",
+        direction: "INPUT",
+        dataType: "BOOL",
+        description: "issued description",
+        notes: null,
+        channelRef: "1",
+        sectionId: "sec-nested",
+        bomLine: {
+          tag: "DI01",
+          isCustom: false,
+          customMpn: null,
+          component: { mpn: "EL1008" },
+        },
+      },
+      sections,
+    );
+    const rows = buildRfqIoExportRows([snapshot]);
+    expect(snapshot.sectionPath).toBe("Conveyance / Infeed");
+    expect(rows[0].Description).toBe("issued description");
+    expect(rows[0].DeviceMPN).toBe("EL1008");
+    expect(rows[0].ChannelRef).toBe("1");
+  });
+
   it("keeps RFQ export values from the issue-time snapshot", () => {
     const snapshot = rfqLineSnapshot(
       {
@@ -292,6 +379,41 @@ describe("RFQ eligibility and packaging", () => {
     };
     expect(rfqLineEligible(line, "ENGINEER")).toBe(false);
     expect(rfqLineEligible(line, "ADMIN")).toBe(true);
+  });
+
+  it("expands excluded parent categories to descendants", () => {
+    const categories = [
+      { id: "io", parentId: null },
+      { id: "di", parentId: "io" },
+      { id: "do", parentId: "io" },
+      { id: "plc", parentId: null },
+    ];
+    expect([...expandExcludedCategoryIds(["io"], categories)].sort()).toEqual(["di", "do", "io"]);
+  });
+
+  it("warns when a DI is saved onto an occupied DO channel", () => {
+    const warnings = ioMappingWarnings({
+      type: "DI",
+      direction: "INPUT",
+      bomLineId: "do-line",
+      channelRef: "1",
+      deviceCategoryNames: ["Digital output", "IO"],
+      occupied: [{ id: "existing", tag: "Clamp_Open", bomLineId: "do-line", channelRef: "1" }],
+      pointId: "new-point",
+    });
+    expect(warnings.some((warning) => warning.includes("already used"))).toBe(true);
+    expect(warnings.some((warning) => warning.includes("digital output"))).toBe(true);
+  });
+
+  it("treats PLC, IO, and custom lines as IO-capable", () => {
+    const categories = [
+      { id: "plc", name: "PLC", parentId: null },
+      { id: "cpu", name: "CPU", parentId: "plc" },
+      { id: "panel", name: "Enclosure", parentId: null },
+    ];
+    expect(isIoCapableDevice({ isCustom: false, component: { categoryId: "cpu" } }, categories)).toBe(true);
+    expect(isIoCapableDevice({ isCustom: true, component: null }, categories)).toBe(true);
+    expect(isIoCapableDevice({ isCustom: false, component: { categoryId: "panel" } }, categories)).toBe(false);
   });
 
   it("writes a ZIP with the PK signature", () => {

@@ -286,10 +286,12 @@ model Rfq {
   createdAt       DateTime  @default(now())
 
   project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  configuration Configuration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  configuration Configuration @relation(fields: [configurationId], references: [id], onDelete: Restrict)
   vendor        Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   requestedBy   User          @relation(fields: [requestedById], references: [id], onDelete: Restrict)
   lines         RfqLine[]
+  ioPoints      RfqIoPoint[]
+  ioSnapshotted Boolean       @default(false)
 
   @@index([projectId])
 }
@@ -317,6 +319,26 @@ model RfqLine {
   bomLine BomLine? @relation(fields: [bomLineId], references: [id], onDelete: SetNull)
 
   @@unique([rfqId, bomLineId])
+}
+
+model RfqIoPoint {
+  id             String  @id @default(cuid())
+  rfqId          String
+  sectionPath    String  @default("")
+  tag            String
+  type           String
+  direction      String
+  dataType       String?
+  description    String?
+  deviceAssigned Boolean @default(false)
+  deviceTag      String?
+  deviceMpn      String?
+  channelRef     String?
+  notes          String?
+
+  rfq Rfq @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  @@index([rfqId])
 }
 
 model LayoutRevision {

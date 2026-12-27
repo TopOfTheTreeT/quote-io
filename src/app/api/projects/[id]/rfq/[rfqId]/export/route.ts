@@ -5,14 +5,19 @@ import { toCsv } from "@/lib/csv";
 import { zipStore } from "@/lib/zip";
 import { rfqLineEligible } from "@/lib/rfq-eligibility";
 import { writeAuditLog } from "@/lib/audit";
+import type { IoExportRow } from "@/lib/export-columns";
 import {
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
+  RFQ_VENDOR_EXPORT_COLUMNS,
   buildBomExportRows,
   buildIoExportRows,
   buildRfqExportRows,
+  buildRfqIoExportRows,
   rfqCsv,
   rfqSnapshotToBomExport,
+  rfqVendorCsv,
+  toVendorRfqRows,
   workbookBuffer,
 } from "@/lib/exports";
 
@@ -23,7 +28,9 @@ export async function GET(
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id, rfqId } = await params;
-  const format = new URL(request.url).searchParams.get("format") ?? "csv";
+  const search = new URL(request.url).searchParams;
+  const format = search.get("format") ?? "csv";
+  const profile = search.get("profile") === "internal" ? "internal" : "vendor";
 
   const rfq = await prisma.rfq.findFirst({
     where: { id: rfqId, projectId: id },
@@ -33,9 +40,19 @@ export async function GET(
       project: { include: { sections: true } },
       configuration: true,
       lines: true,
+      ioPoints: true,
     },
   });
   if (!rfq) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const includedFlags = rfq.lines.map((line) => rfqLineEligible(line, user.role));
+  const includedCount = includedFlags.filter(Boolean).length;
+  if (includedCount === 0) {
+    return NextResponse.json(
+      { error: "This RFQ package has no included lines and cannot be downloaded." },
+      { status: 400 },
+    );
+  }
 
   const bomRows = buildBomExportRows(
     rfq.lines.map((line) => rfqSnapshotToBomExport(line)),
@@ -50,17 +67,25 @@ export async function GET(
     quoteByDate: rfq.quoteByDate?.toISOString().slice(0, 10) ?? "",
     incoterms: rfq.incoterms ?? "",
     scopeNotes: rfq.scopeNotes ?? "",
-    included: rfq.lines.map((line) => rfqLineEligible(line, user.role)),
+    included: includedFlags,
   });
+  const vendorRows = toVendorRfqRows(rfqRows.filter((_, index) => includedFlags[index]));
+  const exportRows = profile === "internal" ? rfqRows : vendorRows;
+  const exportColumns = profile === "internal" ? RFQ_EXPORT_COLUMNS : RFQ_VENDOR_EXPORT_COLUMNS;
 
-  const ioPoints =
-    rfq.ioMode === "NONE"
-      ? []
-      : await prisma.ioPoint.findMany({
-          where: { configurationId: rfq.configurationId },
-          include: { bomLine: { include: { component: true } } },
-        });
-  const ioRows = buildIoExportRows(ioPoints, rfq.project.sections);
+  let ioRows: IoExportRow[];
+  if (rfq.ioMode === "NONE") {
+    ioRows = [];
+  } else if (rfq.ioSnapshotted) {
+    ioRows = buildRfqIoExportRows(rfq.ioPoints);
+  } else {
+    const livePoints = await prisma.ioPoint.findMany({
+      where: { configurationId: rfq.configurationId },
+      include: { bomLine: { include: { component: true } } },
+    });
+    ioRows = buildIoExportRows(livePoints, rfq.project.sections);
+  }
+
   const ioExportRows =
     rfq.ioMode === "SUMMARY"
       ? Object.entries(
@@ -84,19 +109,21 @@ export async function GET(
         }))
       : ioRows;
 
-  const filename = `QuoteIO-RFQ-${rfq.vendor.name}-${rfq.configuration.name}`.replaceAll(/[^\w.-]+/g, "_");
+  const filenameBase = `QuoteIO-RFQ-${rfq.vendor.name}-${rfq.configuration.name}${
+    profile === "internal" ? "-internal" : ""
+  }`.replaceAll(/[^\w.-]+/g, "_");
 
   await writeAuditLog({
     actorId: user.id,
     action: "RFQ_EXPORT",
     entityType: "Rfq",
     entityId: rfq.id,
-    detail: `${format} ${rfq.vendor.name}`,
+    detail: `${profile} ${format} ${rfq.vendor.name}`,
   });
 
   if (format === "xlsx") {
     const sheets = [
-      { name: "RFQ", columns: RFQ_EXPORT_COLUMNS, rows: rfqRows },
+      { name: "RFQ", columns: exportColumns, rows: exportRows },
       ...(rfq.ioMode === "NONE"
         ? []
         : [{ name: "IO", columns: IO_EXPORT_COLUMNS, rows: ioExportRows }]),
@@ -105,28 +132,30 @@ export async function GET(
     return new NextResponse(buffer, {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${filename}.xlsx"`,
+        "Content-Disposition": `attachment; filename="${filenameBase}.xlsx"`,
       },
     });
   }
 
+  const csv = profile === "internal" ? rfqCsv(rfqRows) : rfqVendorCsv(vendorRows);
+
   if (rfq.ioMode === "NONE") {
-    return new NextResponse(rfqCsv(rfqRows), {
+    return new NextResponse(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}.csv"`,
+        "Content-Disposition": `attachment; filename="${filenameBase}.csv"`,
       },
     });
   }
 
   const zip = zipStore([
-    { name: `${filename}-BOM.csv`, data: rfqCsv(rfqRows) },
-    { name: `${filename}-IO.csv`, data: toCsv(IO_EXPORT_COLUMNS, ioExportRows) },
+    { name: `${filenameBase}-BOM.csv`, data: csv },
+    { name: `${filenameBase}-IO.csv`, data: toCsv(IO_EXPORT_COLUMNS, ioExportRows) },
   ]);
   return new NextResponse(zip, {
     headers: {
       "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="${filename}.zip"`,
+      "Content-Disposition": `attachment; filename="${filenameBase}.zip"`,
     },
   });
 }

@@ -179,6 +179,10 @@ export async function deleteConfigurationAction(formData: FormData) {
   if (!configuration) throw new Error("Configuration not found");
   const count = await prisma.configuration.count({ where: { projectId } });
   if (count < 2) throw new Error("A project must keep at least one configuration");
+  const rfqCount = await prisma.rfq.count({ where: { configurationId: id } });
+  if (rfqCount > 0) {
+    throw new Error("Cannot delete a configuration that has issued RFQs");
+  }
   await prisma.configuration.delete({ where: { id } });
   if (configuration.isBaseline) {
     const next = await prisma.configuration.findFirst({
