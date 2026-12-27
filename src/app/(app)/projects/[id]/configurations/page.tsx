@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { ProjectTabs } from "@/components/ProjectTabs";
 import { FormModal } from "@/components/FormModal";
-import { createConfigurationAction, setBaselineConfigurationAction } from "@/app/actions/projects";
+import { DeleteButton } from "@/components/DeleteButton";
+import {
+  createConfigurationAction,
+  deleteConfigurationAction,
+  duplicateConfigurationAction,
+  renameConfigurationAction,
+  setBaselineConfigurationAction,
+} from "@/app/actions/projects";
 import { loadProject, requirePageUser } from "@/lib/access";
 import { canEditProjects } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
@@ -69,6 +76,42 @@ export default async function ConfigurationsPage({ params }: { params: Promise<{
                         Mark baseline
                       </button>
                     </form>
+                  ) : null}
+                  {editable ? (
+                    <>
+                      <FormModal
+                        title={`Rename ${configuration.name}`}
+                        action={renameConfigurationAction}
+                        submitLabel="Save name"
+                        triggerIcon="edit"
+                        triggerAriaLabel={`Rename ${configuration.name}`}
+                      >
+                        <input type="hidden" name="projectId" value={id} />
+                        <input type="hidden" name="id" value={configuration.id} />
+                        <label>
+                          Name
+                          <input name="name" defaultValue={configuration.name} required />
+                        </label>
+                      </FormModal>
+                      <form action={duplicateConfigurationAction}>
+                        <input type="hidden" name="projectId" value={id} />
+                        <input type="hidden" name="id" value={configuration.id} />
+                        <button className="secondary" type="submit">
+                          Duplicate
+                        </button>
+                      </form>
+                      {project.configurations.length > 1 ? (
+                        <DeleteButton
+                          action={deleteConfigurationAction}
+                          title={`Delete ${configuration.name}`}
+                          message={`Delete ${configuration.name} and its BOM, IO, and RFQs?`}
+                          ariaLabel={`Delete ${configuration.name}`}
+                        >
+                          <input type="hidden" name="projectId" value={id} />
+                          <input type="hidden" name="id" value={configuration.id} />
+                        </DeleteButton>
+                      ) : null}
+                    </>
                   ) : null}
                 </td>
               </tr>

@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireAdmin, requireEditor } from "@/lib/access";
 import { descendantIds } from "@/lib/section-path";
+import { duplicateConfiguration, duplicateProject } from "@/lib/duplicate";
+import { writeAuditLog } from "@/lib/audit";
 import type { ProjectStatus } from "@/generated/prisma/client";
 
 function text(formData: FormData, key: string) {
@@ -22,6 +24,7 @@ export async function createProjectAction(formData: FormData) {
       customer: text(formData, "customer"),
       site: text(formData, "site"),
       description: text(formData, "description"),
+      targetDate: text(formData, "targetDate") ? new Date(String(formData.get("targetDate"))) : null,
       revisionLabel: text(formData, "revisionLabel"),
       tags: text(formData, "tags"),
       notes: text(formData, "notes"),
@@ -44,6 +47,7 @@ export async function updateProjectAction(formData: FormData) {
       customer: text(formData, "customer"),
       site: text(formData, "site"),
       description: text(formData, "description"),
+      targetDate: text(formData, "targetDate") ? new Date(String(formData.get("targetDate"))) : null,
       revisionLabel: text(formData, "revisionLabel"),
       tags: text(formData, "tags"),
       notes: text(formData, "notes"),
@@ -155,6 +159,71 @@ export async function setBaselineConfigurationAction(formData: FormData) {
     prisma.configuration.update({ where: { id }, data: { isBaseline: true } }),
   ]);
   revalidatePath(`/projects/${projectId}`);
+}
+
+export async function renameConfigurationAction(formData: FormData) {
+  await requireEditor();
+  const projectId = String(formData.get("projectId") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  if (!name) throw new Error("Configuration name is required");
+  await prisma.configuration.update({ where: { id }, data: { name } });
+  revalidatePath(`/projects/${projectId}`);
+}
+
+export async function deleteConfigurationAction(formData: FormData) {
+  await requireEditor();
+  const projectId = String(formData.get("projectId") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const configuration = await prisma.configuration.findFirst({ where: { id, projectId } });
+  if (!configuration) throw new Error("Configuration not found");
+  const count = await prisma.configuration.count({ where: { projectId } });
+  if (count < 2) throw new Error("A project must keep at least one configuration");
+  await prisma.configuration.delete({ where: { id } });
+  if (configuration.isBaseline) {
+    const next = await prisma.configuration.findFirst({
+      where: { projectId },
+      orderBy: { createdAt: "asc" },
+    });
+    if (next) await prisma.configuration.update({ where: { id: next.id }, data: { isBaseline: true } });
+  }
+  revalidatePath(`/projects/${projectId}`);
+}
+
+export async function duplicateConfigurationAction(formData: FormData) {
+  const user = await requireEditor();
+  const projectId = String(formData.get("projectId") ?? "");
+  const id = String(formData.get("id") ?? "");
+  const copy = await duplicateConfiguration(id);
+  await writeAuditLog({
+    actorId: user.id,
+    action: "CONFIG_DUPLICATE",
+    entityType: "Configuration",
+    entityId: copy.id,
+  });
+  revalidatePath(`/projects/${projectId}`);
+}
+
+export async function duplicateProjectAction(formData: FormData) {
+  const user = await requireEditor();
+  const id = String(formData.get("id") ?? "");
+  const copy = await duplicateProject(id, user.id);
+  await writeAuditLog({
+    actorId: user.id,
+    action: "PROJECT_DUPLICATE",
+    entityType: "Project",
+    entityId: copy.id,
+  });
+  redirect(`/projects/${copy.id}`);
+}
+
+export async function retryLayoutConversionAction(formData: FormData) {
+  await requireEditor();
+  const projectId = String(formData.get("projectId") ?? "");
+  const layoutId = String(formData.get("layoutId") ?? "");
+  const { processLayoutRevision } = await import("@/lib/layout-convert");
+  await processLayoutRevision(layoutId);
+  revalidatePath(`/projects/${projectId}/layout`);
 }
 
 export async function updateUserRoleAction(formData: FormData) {

@@ -5,6 +5,7 @@ import {
   saveCategoryAction,
   saveComponentAction,
   saveVendorAction,
+  importCatalogCsvAction,
 } from "@/app/actions/library";
 import { DeleteButton } from "@/components/DeleteButton";
 import { FormModal } from "@/components/FormModal";
@@ -183,7 +184,10 @@ export default async function AdminPage() {
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h1 className="page-title">Admin library</h1>
-        <Link href="/admin/users">Users and roles</Link>
+        <div className="row">
+          <Link href="/admin/audit">Audit log</Link>
+          <Link href="/admin/users">Users and roles</Link>
+        </div>
       </div>
 
       <section className="panel stack">
@@ -292,15 +296,32 @@ export default async function AdminPage() {
       <section className="panel stack">
         <div className="panel-head">
           <h2>Components</h2>
-          <FormModal
-            title="Add component"
-            action={saveComponentAction}
-            submitLabel="Add component"
-            triggerLabel="Add component"
-            wide
-          >
-            <ComponentFields categories={categories} />
-          </FormModal>
+          <div className="row">
+            <FormModal
+              title="Import catalog CSV"
+              action={importCatalogCsvAction}
+              submitLabel="Import CSV"
+              triggerLabel="Import CSV"
+            >
+              <p className="muted">
+                Columns: manufacturer, mpn, description, category, uom, listPrice, leadTimeDays, datasheetUrl, imageUrl,
+                internalPartNumber, approvalStatus, notes. Category must match an existing category name.
+              </p>
+              <label>
+                CSV file
+                <input name="file" type="file" accept=".csv,text/csv" required />
+              </label>
+            </FormModal>
+            <FormModal
+              title="Add component"
+              action={saveComponentAction}
+              submitLabel="Add component"
+              triggerLabel="Add component"
+              wide
+            >
+              <ComponentFields categories={categories} />
+            </FormModal>
+          </div>
         </div>
         <table>
           <thead>

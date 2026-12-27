@@ -56,6 +56,13 @@ enum RfqIoMode {
   FULL
 }
 
+enum LayoutStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -65,9 +72,12 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  createdProjects Project[]       @relation("ProjectCreator")
+  createdProjects Project[]         @relation("ProjectCreator")
   memberships     ProjectMember[]
   rfqs            Rfq[]
+  layoutUploads   LayoutRevision[]
+  placedMarkers   SectionMarker[]
+  auditLogs       AuditLog[]
 }
 
 model Vendor {
@@ -151,11 +161,12 @@ model Project {
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  createdBy      User            @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy      User             @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
   members        ProjectMember[]
   sections       Section[]
   configurations Configuration[]
   rfqs           Rfq[]
+  layouts        LayoutRevision[]
 
   @@index([status])
   @@index([createdById])
@@ -185,6 +196,7 @@ model Section {
   children Section[] @relation("SectionTree")
   bomLines BomLine[]
   ioPoints IoPoint[]
+  markers  SectionMarker[]
 
   @@index([projectId])
   @@index([parentId])
@@ -283,13 +295,85 @@ model Rfq {
 }
 
 model RfqLine {
-  id        String  @id @default(cuid())
-  rfqId     String
-  bomLineId String
-  included  Boolean @default(true)
+  id             String  @id @default(cuid())
+  rfqId          String
+  bomLineId      String?
+  included       Boolean @default(true)
+  sectionPath    String  @default("")
+  tag            String?
+  manufacturer   String  @default("")
+  mpn            String  @default("")
+  description    String  @default("")
+  quantity       Float   @default(1)
+  uom            String  @default("ea")
+  catalogId      String?
+  isCustom       Boolean @default(false)
+  unitPrice      Float?
+  leadTimeDays   Int?
+  notes          String?
+  approvalStatus String?
 
-  rfq     Rfq     @relation(fields: [rfqId], references: [id], onDelete: Cascade)
-  bomLine BomLine @relation(fields: [bomLineId], references: [id], onDelete: Cascade)
+  rfq     Rfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  bomLine BomLine? @relation(fields: [bomLineId], references: [id], onDelete: SetNull)
 
   @@unique([rfqId, bomLineId])
+}
+
+model LayoutRevision {
+  id           String       @id @default(cuid())
+  projectId    String
+  revision     Int
+  filename     String
+  originalPath String
+  glbPath      String?
+  status       LayoutStatus @default(PENDING)
+  units        String?
+  error        String?
+  notes        String?
+  isActive     Boolean      @default(true)
+  uploadedById String
+  createdAt    DateTime     @default(now())
+
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User            @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  markers    SectionMarker[]
+
+  @@unique([projectId, revision])
+  @@index([projectId, isActive])
+}
+
+model SectionMarker {
+  id               String   @id @default(cuid())
+  layoutRevisionId String
+  sectionId        String
+  x                Float
+  y                Float
+  z                Float
+  normalX          Float?
+  normalY          Float?
+  normalZ          Float?
+  placedById       String
+  placedAt         DateTime @default(now())
+
+  layout   LayoutRevision @relation(fields: [layoutRevisionId], references: [id], onDelete: Cascade)
+  section  Section        @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  placedBy User           @relation(fields: [placedById], references: [id], onDelete: Restrict)
+
+  @@index([layoutRevisionId])
+  @@index([sectionId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String?
+  detail     String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
 }

@@ -61,6 +61,14 @@ export default async function ProjectOverviewPage({
                   <textarea name="description" rows={3} defaultValue={project.description ?? ""} />
                 </label>
                 <label>
+                  Target date
+                  <input
+                    type="date"
+                    name="targetDate"
+                    defaultValue={project.targetDate ? project.targetDate.toISOString().slice(0, 10) : ""}
+                  />
+                </label>
+                <label>
                   Revision
                   <input name="revisionLabel" defaultValue={project.revisionLabel ?? ""} />
                 </label>
@@ -92,6 +100,8 @@ export default async function ProjectOverviewPage({
             <dd>{project.site ?? "—"}</dd>
             <dt>Description</dt>
             <dd>{project.description ?? "—"}</dd>
+            <dt>Target date</dt>
+            <dd>{project.targetDate ? project.targetDate.toISOString().slice(0, 10) : "—"}</dd>
             <dt>Revision</dt>
             <dd>{project.revisionLabel ?? "—"}</dd>
             <dt>Tags</dt>

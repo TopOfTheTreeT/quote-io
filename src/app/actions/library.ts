@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/access";
 import type { ApprovalStatus } from "@/generated/prisma/client";
+import { writeAuditLog } from "@/lib/audit";
+import { parseCatalogCsv } from "@/lib/catalog-import";
 
 function text(formData: FormData, key: string) {
   const value = String(formData.get(key) ?? "").trim();
@@ -90,10 +92,73 @@ export async function saveComponentAction(formData: FormData) {
   if (!data.manufacturer || !data.mpn || !data.description || !data.categoryId) {
     throw new Error("Manufacturer, MPN, description, and category are required");
   }
-  if (id) await prisma.component.update({ where: { id }, data });
-  else await prisma.component.create({ data });
+  const saved = id
+    ? await prisma.component.update({ where: { id }, data })
+    : await prisma.component.create({ data });
+  const user = await requireAdmin();
+  await writeAuditLog({
+    actorId: user.id,
+    action: id ? "COMPONENT_UPDATE" : "COMPONENT_CREATE",
+    entityType: "Component",
+    entityId: saved.id,
+    detail: `${saved.manufacturer} ${saved.mpn}`,
+  });
   revalidatePath("/admin");
   revalidatePath("/library");
+}
+
+export async function importCatalogCsvAction(formData: FormData) {
+  const user = await requireAdmin();
+  const file = formData.get("file");
+  if (!(file instanceof File)) throw new Error("CSV file is required");
+  const parsed = parseCatalogCsv(await file.text());
+  const categories = await prisma.componentCategory.findMany();
+  const byName = new Map(categories.map((category) => [category.name.toLowerCase(), category.id]));
+  const report: string[] = [...parsed.errors];
+  let created = 0;
+  let updated = 0;
+  for (const row of parsed.rows) {
+    const categoryId = byName.get(row.category.toLowerCase());
+    if (!categoryId) {
+      report.push(`${row.manufacturer} ${row.mpn}: unknown category ${row.category}`);
+      continue;
+    }
+    const existing = await prisma.component.findUnique({
+      where: { manufacturer_mpn: { manufacturer: row.manufacturer, mpn: row.mpn } },
+    });
+    const data = {
+      manufacturer: row.manufacturer,
+      mpn: row.mpn,
+      description: row.description,
+      categoryId,
+      uom: row.uom,
+      listPrice: row.listPrice,
+      leadTimeDays: row.leadTimeDays,
+      datasheetUrl: row.datasheetUrl,
+      imageUrl: row.imageUrl,
+      internalPartNumber: row.internalPartNumber,
+      approvalStatus: row.approvalStatus,
+      notes: row.notes,
+    };
+    if (existing) {
+      await prisma.component.update({ where: { id: existing.id }, data });
+      updated += 1;
+    } else {
+      await prisma.component.create({ data });
+      created += 1;
+    }
+  }
+  await writeAuditLog({
+    actorId: user.id,
+    action: "CATALOG_IMPORT",
+    entityType: "Component",
+    detail: `created ${created}, updated ${updated}, issues ${report.length}`,
+  });
+  revalidatePath("/admin");
+  revalidatePath("/library");
+  if (report.length) {
+    throw new Error(`Import finished with issues. Created ${created}, updated ${updated}. ${report.join(" | ")}`);
+  }
 }
 
 export async function deleteComponentAction(formData: FormData) {

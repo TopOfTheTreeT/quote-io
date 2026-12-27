@@ -10,7 +10,9 @@ Reviewed against INITIAL_PROMPT §5 (domain model) and §7 (functional requireme
 - IO points may exist without a device (`bomLineId` nullable). Exports always emit `DeviceAssigned` as `Yes`/`No`.
 - Sections form an unlimited tree via `parentId`. Top-level nodes have `parentId = null` (no synthetic root row).
 - Configurations own independent BOM and IO. Exactly one baseline per project is enforced in application logic.
-- Layout/marker tables are omitted until Milestone 2b (FR-90+). RFQ tables are included so Milestone 2 can attach without a remodel.
+- Layout is project-scoped. `LayoutRevision` stores the original STEP, derived GLB, conversion status, and units. `SectionMarker` stores millimeter coordinates on the active revision. Markers attach only to top-level sections in Milestone 2b.
+- RFQ tables are included so Milestone 2 can attach without a remodel.
+- `AuditLog` records library changes, RFQ exports, catalog import, and layout uploads.
 - Roles: `User.role` is org-wide (Admin / Engineer / Viewer). `ProjectMember` is optional collaboration metadata for later.
 
 ## Entity relationship (logical)
@@ -19,6 +21,9 @@ Reviewed against INITIAL_PROMPT §5 (domain model) and §7 (functional requireme
 User 1──* Project (createdBy)
 User 1──* ProjectMember *──1 Project
 User 1──* Rfq (requestedBy)
+User 1──* LayoutRevision (uploadedBy)
+User 1──* SectionMarker (placedBy)
+User 1──* AuditLog
 
 Vendor 1──* ComponentVendorSku *──1 Component
 Vendor 1──* Rfq
@@ -30,16 +35,19 @@ Component 1──* BomLine
 Project 1──* Section
 Project 1──* Configuration
 Project 1──* Rfq
+Project 1──* LayoutRevision
 Section 1──* Section (parent)
 Section 1──* BomLine
 Section 1──* IoPoint
+Section 1──* SectionMarker
+LayoutRevision 1──* SectionMarker
 
 Configuration 1──* BomLine
 Configuration 1──* IoPoint
 Configuration 1──* Rfq
 BomLine 1──* IoPoint (optional device assignment)
 
-Rfq 1──* RfqLine *──1 BomLine
+Rfq 1──* RfqLine *──1 BomLine (optional after snapshot)
 ```
 
 ## Tables
@@ -57,7 +65,10 @@ Rfq 1──* RfqLine *──1 BomLine
 | Configuration | FR-30, FR-31 | independent BOM/IO, baseline flag |
 | BomLine | FR-40–43 | catalog or custom, qty, tag, section |
 | IoPoint | FR-50–52 | type, direction, tag, optional device/channel |
-| Rfq / RfqLine | FR-60–62 | one vendor per RFQ; per-line inclusion |
+| Rfq / RfqLine | FR-60–62 | one vendor per RFQ; per-line inclusion; BOM snapshot at issue time |
+| LayoutRevision | FR-90–91 | STEP original + GLB, conversion status, one active revision |
+| SectionMarker | FR-93–96 | top-level section tag, XYZ + optional normal, millimeters |
+| AuditLog | FR-3 / M3 | library, RFQ export, import, layout events |
 
 ## Integrity rules
 
@@ -68,4 +79,4 @@ Rfq 1──* RfqLine *──1 BomLine
 
 ## Export contracts
 
-BOM, IO, and RFQ column lists live in `src/lib/export-columns.ts` and are covered by `src/lib/exports.test.ts`.
+BOM, IO, RFQ, compare, and section-marker column lists live in `src/lib/export-columns.ts` and are covered by `src/lib/exports.test.ts`.

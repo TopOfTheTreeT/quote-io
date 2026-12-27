@@ -217,6 +217,7 @@ export default async function BomPage({
                             >
                               <input type="hidden" name="id" value={line.id} />
                               <input type="hidden" name="projectId" value={id} />
+                              <input type="hidden" name="configurationId" value={configId ?? ""} />
                               <label>
                                 Section
                                 <select name="sectionId" defaultValue={line.sectionId} required>

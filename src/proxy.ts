@@ -10,6 +10,7 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
+    pathname.startsWith("/api/") ||
     pathname.includes(".")
   ) {
     return NextResponse.next();
@@ -32,10 +33,6 @@ export async function proxy(request: NextRequest) {
     const login = new URL("/login", request.url);
     login.searchParams.set("next", pathname);
     return NextResponse.redirect(login);
-  }
-
-  if (authenticated && isPublic) {
-    return NextResponse.redirect(new URL("/projects", request.url));
   }
 
   return NextResponse.next();

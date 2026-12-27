@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FormModal } from "@/components/FormModal";
-import { createProjectAction } from "@/app/actions/projects";
+import { createProjectAction, duplicateProjectAction } from "@/app/actions/projects";
 import { prisma } from "@/lib/db";
 import { requirePageUser } from "@/lib/access";
 import { canEditProjects } from "@/lib/rbac";
@@ -10,7 +10,7 @@ export default async function ProjectsPage() {
   const projects = await prisma.project.findMany({
     orderBy: { updatedAt: "desc" },
     include: {
-      configurations: true,
+      configurations: { include: { _count: { select: { bomLines: true, ioPoints: true } } } },
       _count: { select: { sections: true } },
     },
   });
@@ -46,6 +46,10 @@ export default async function ProjectsPage() {
               <textarea name="description" rows={3} />
             </label>
             <label>
+              Target date
+              <input type="date" name="targetDate" />
+            </label>
+            <label>
               Revision label
               <input name="revisionLabel" placeholder="A" />
             </label>
@@ -65,7 +69,9 @@ export default async function ProjectsPage() {
               <th>Status</th>
               <th>Sections</th>
               <th>Configurations</th>
+              <th>BOM / IO</th>
               <th>Revision</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
@@ -80,12 +86,26 @@ export default async function ProjectsPage() {
                 <td>{project.status}</td>
                 <td>{project._count.sections}</td>
                 <td>{project.configurations.length}</td>
+                <td>
+                  {project.configurations.reduce((sum, configuration) => sum + configuration._count.bomLines, 0)} /{" "}
+                  {project.configurations.reduce((sum, configuration) => sum + configuration._count.ioPoints, 0)}
+                </td>
                 <td>{project.revisionLabel ?? "—"}</td>
+                <td>
+                  {canEditProjects(user.role) ? (
+                    <form action={duplicateProjectAction}>
+                      <input type="hidden" name="id" value={project.id} />
+                      <button className="secondary" type="submit">
+                        Duplicate
+                      </button>
+                    </form>
+                  ) : null}
+                </td>
               </tr>
             ))}
             {projects.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted">
+                <td colSpan={8} className="muted">
                   No projects yet.
                 </td>
               </tr>

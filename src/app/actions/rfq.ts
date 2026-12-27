@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireEditor } from "@/lib/access";
+import { rfqLineSnapshot } from "@/lib/rfq-snapshot";
 import type { RfqIoMode } from "@/generated/prisma/client";
 
 export async function createRfqAction(formData: FormData) {
@@ -14,6 +15,14 @@ export async function createRfqAction(formData: FormData) {
   const ioMode = String(formData.get("ioMode") ?? "NONE") as RfqIoMode;
   const excludedCategories = new Set(formData.getAll("excludeCategory").map(String));
   const includedIds = new Set(formData.getAll("includeLine").map(String));
+
+  const configuration = await prisma.configuration.findFirst({
+    where: { id: configurationId, projectId },
+    include: { project: { include: { sections: true } } },
+  });
+  if (!configuration) throw new Error("Configuration does not belong to this project");
+  const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
+  if (!vendor) throw new Error("Vendor not found");
 
   const lines = await prisma.bomLine.findMany({
     where: { configurationId },
@@ -36,8 +45,8 @@ export async function createRfqAction(formData: FormData) {
         create: lines.map((line) => {
           const categoryId = line.component?.categoryId;
           const excludedByCategory = categoryId ? excludedCategories.has(categoryId) : false;
-          const included = includedIds.size ? includedIds.has(line.id) && !excludedByCategory : !excludedByCategory;
-          return { bomLineId: line.id, included };
+          const included = includedIds.has(line.id) && !excludedByCategory;
+          return rfqLineSnapshot(line, configuration.project.sections, included);
         }),
       },
     },

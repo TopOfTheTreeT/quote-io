@@ -40,6 +40,14 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
       <p className="muted">
         Baseline: {baseline?.name ?? "none"}. BOM diff is keyed by manufacturer + MPN (custom lines by MPN/tag).
       </p>
+      <div className="row">
+        <a className="button secondary" href={`/api/projects/${id}/export/compare?format=csv`}>
+          Export CSV
+        </a>
+        <a className="button secondary" href={`/api/projects/${id}/export/compare?format=xlsx`}>
+          Export Excel
+        </a>
+      </div>
       <div className="panel">
         <h2>BOM diff vs baseline</h2>
         <table>
@@ -63,10 +71,15 @@ export default async function ComparePage({ params }: { params: Promise<{ id: st
                     baseline?.bomLines
                       .filter((line) => lineKey(line) === key)
                       .reduce((sum, line) => sum + line.quantity, 0) ?? 0;
-                  const changed = configuration.id !== baseline?.id && qty !== baseQty;
+                  let change: string | null = null;
+                  if (configuration.id !== baseline?.id) {
+                    if (baseQty === 0 && qty > 0) change = "added";
+                    else if (baseQty > 0 && qty === 0) change = "removed";
+                    else if (qty !== baseQty) change = "changed";
+                  }
                   return (
                     <td key={configuration.id}>
-                      {qty || "—"} {changed ? <span className="badge warn">changed</span> : null}
+                      {qty || "—"} {change ? <span className="badge warn">{change}</span> : null}
                     </td>
                   );
                 })}

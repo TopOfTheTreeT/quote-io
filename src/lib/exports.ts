@@ -4,9 +4,13 @@ import {
   BOM_EXPORT_COLUMNS,
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
+  MARKER_EXPORT_COLUMNS,
+  COMPARE_EXPORT_COLUMNS,
   type BomExportRow,
   type IoExportRow,
   type RfqExportRow,
+  type MarkerExportRow,
+  type CompareExportRow,
 } from "@/lib/export-columns";
 import { toCsv } from "@/lib/csv";
 import { sectionPath } from "@/lib/section-path";
@@ -23,6 +27,7 @@ export type BomLineForExport = {
   customMpn: string | null;
   customDescription: string | null;
   sectionId: string;
+  sectionPath?: string;
   component: {
     id: string;
     manufacturer: string;
@@ -68,7 +73,7 @@ export function buildBomExportRows(
         ? Number((line.component.listPrice * line.quantity).toFixed(2))
         : "";
     return {
-      SectionPath: sectionPath(line.sectionId, sections),
+      SectionPath: line.sectionPath ?? sectionPath(line.sectionId, sections),
       Tag: line.tag ?? "",
       Manufacturer: manufacturer,
       MPN: mpn,
@@ -121,6 +126,7 @@ export function buildRfqExportRows(
     rfqDate: string;
     requestedBy: string;
     quoteByDate: string;
+    incoterms: string;
     scopeNotes: string;
     included: boolean[];
   },
@@ -134,9 +140,48 @@ export function buildRfqExportRows(
     RFQDate: meta.rfqDate,
     RequestedBy: meta.requestedBy,
     QuoteByDate: meta.quoteByDate,
+    Incoterms: meta.incoterms,
     ScopeNotes: meta.scopeNotes,
     IncludedOnRFQ: meta.included[index] === false ? "No" : "Yes",
   }));
+}
+
+export function rfqSnapshotToBomExport(line: {
+  sectionPath: string;
+  tag: string | null;
+  manufacturer: string;
+  mpn: string;
+  description: string;
+  quantity: number;
+  uom: string;
+  catalogId: string | null;
+  isCustom: boolean;
+  unitPrice: number | null;
+  leadTimeDays: number | null;
+  notes: string | null;
+}): BomLineForExport {
+  return {
+    tag: line.tag,
+    quantity: line.quantity,
+    uom: line.uom,
+    notes: line.notes,
+    isCustom: line.isCustom,
+    customManufacturer: line.isCustom ? line.manufacturer : null,
+    customMpn: line.isCustom ? line.mpn : null,
+    customDescription: line.isCustom ? line.description : null,
+    sectionId: "",
+    sectionPath: line.sectionPath,
+    component: line.isCustom
+      ? null
+      : {
+          id: line.catalogId ?? "",
+          manufacturer: line.manufacturer,
+          mpn: line.mpn,
+          description: line.description,
+          listPrice: line.unitPrice,
+          leadTimeDays: line.leadTimeDays,
+        },
+  };
 }
 
 export function bomCsv(rows: BomExportRow[]) {
@@ -149,6 +194,14 @@ export function ioCsv(rows: IoExportRow[]) {
 
 export function rfqCsv(rows: RfqExportRow[]) {
   return toCsv(RFQ_EXPORT_COLUMNS, rows);
+}
+
+export function markerCsv(rows: MarkerExportRow[]) {
+  return toCsv(MARKER_EXPORT_COLUMNS, rows);
+}
+
+export function compareCsv(rows: CompareExportRow[]) {
+  return toCsv(COMPARE_EXPORT_COLUMNS, rows);
 }
 
 export async function workbookBuffer(
@@ -171,4 +224,10 @@ export async function workbookBuffer(
   return Buffer.from(buffer);
 }
 
-export { BOM_EXPORT_COLUMNS, IO_EXPORT_COLUMNS, RFQ_EXPORT_COLUMNS };
+export {
+  BOM_EXPORT_COLUMNS,
+  IO_EXPORT_COLUMNS,
+  RFQ_EXPORT_COLUMNS,
+  MARKER_EXPORT_COLUMNS,
+  COMPARE_EXPORT_COLUMNS,
+};

@@ -1,22 +1,30 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { buildDemoCellGlb, DEMO_CELL_MARKERS } from "../src/lib/demo-cell";
 
 const adapter = new PrismaBetterSqlite3({ url: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  await prisma.auditLog.deleteMany();
+  await prisma.sectionMarker.deleteMany();
+  await prisma.layoutRevision.deleteMany();
   await prisma.rfqLine.deleteMany();
   await prisma.rfq.deleteMany();
   await prisma.ioPoint.deleteMany();
   await prisma.bomLine.deleteMany();
   await prisma.configuration.deleteMany();
+  await prisma.section.updateMany({ data: { parentId: null } });
   await prisma.section.deleteMany();
   await prisma.projectMember.deleteMany();
   await prisma.project.deleteMany();
   await prisma.componentVendorSku.deleteMany();
   await prisma.component.deleteMany();
+  await prisma.componentCategory.updateMany({ data: { parentId: null } });
   await prisma.componentCategory.deleteMany();
   await prisma.vendor.deleteMany();
   await prisma.user.deleteMany();
@@ -536,6 +544,46 @@ async function main() {
         dataType: "BOOL",
       },
     ],
+  });
+
+  const layoutDir = path.join(process.cwd(), "uploads", "layouts", project.id, "1");
+  await mkdir(layoutDir, { recursive: true });
+  const glbPath = path.join(layoutDir, "layout.glb");
+  const originalPath = path.join(layoutDir, "cell-12-demo.glb");
+  const demoGlb = buildDemoCellGlb();
+  await writeFile(glbPath, demoGlb);
+  await writeFile(originalPath, demoGlb);
+  const layout = await prisma.layoutRevision.create({
+    data: {
+      projectId: project.id,
+      revision: 1,
+      filename: "cell-12-demo.glb",
+      originalPath,
+      glbPath,
+      status: "READY",
+      units: "mm",
+      notes: "Seeded simplified cell layout",
+      uploadedById: engineer.id,
+      isActive: true,
+    },
+  });
+  const sectionByName = {
+    Conveyance: conveyance,
+    Robot: robotSec,
+    "Storage Rack": rack,
+    "Cell Guarding": guarding,
+    "Electrical Panel": panel,
+  };
+  await prisma.sectionMarker.createMany({
+    data: DEMO_CELL_MARKERS.map((marker) => ({
+      layoutRevisionId: layout.id,
+      sectionId: sectionByName[marker.section].id,
+      x: marker.x,
+      y: marker.y,
+      z: marker.z,
+      normalZ: 1,
+      placedById: engineer.id,
+    })),
   });
 
   void aCpu;

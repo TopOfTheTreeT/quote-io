@@ -81,6 +81,7 @@ export default async function RfqListPage({
                   </label>
                 ))}
               </fieldset>
+              <input type="hidden" name="lineSelection" value="1" />
               <fieldset>
                 <legend>Include BOM lines</legend>
                 {lines.map((line) => (

@@ -504,6 +504,94 @@ button.library-card-select.selected .library-card {
   }
 }
 
+.layout-workspace {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.layout-canvas-wrap {
+  position: relative;
+}
+
+.layout-canvas {
+  position: relative;
+  height: min(70vh, 720px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #eef2f4;
+}
+
+.layout-css2d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layout-marker-label {
+  pointer-events: auto;
+  background: white;
+  color: var(--ink);
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font: inherit;
+  white-space: nowrap;
+  transform: translate(-50%, -120%);
+}
+
+.layout-marker-label.selected {
+  background: #dceeed;
+}
+
+.layout-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.layout-label {
+  background: white;
+  color: var(--ink);
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+}
+
+.layout-label.selected {
+  background: #dceeed;
+}
+
+.layout-section-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.layout-section-list button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0.35rem 0.2rem;
+}
+
+.layout-section-list button.selected {
+  background: #dceeed;
+  border-radius: 6px;
+}
+
+@media (max-width: 900px) {
+  .layout-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .shell,
   .workspace {

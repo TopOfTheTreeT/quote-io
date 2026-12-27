@@ -1,8 +1,8 @@
 # QuoteIO
 
-QuoteIO is a workbench for automation controls and manufacturing engineers. It keeps a governed hardware library, project section trees, configuration BOMs, IO maps, configuration comparison, and vendor RFQ packages in one place.
+QuoteIO is a workbench for automation controls and manufacturing engineers. It keeps a governed hardware library, project section trees, configuration BOMs, IO maps, configuration comparison, vendor RFQ packages, and optional 3D cell layout tags in one place.
 
-This repository implements **Milestone 1** (auth, library, projects, sections, BOM, IO, CSV/Excel export) and the immediate follow-on **Milestone 2** slice (multiple configurations, compare, RFQ). 3D layout import and section location tags are Milestone 2b and are not in this build.
+This repository implements Milestone 1 (auth, library, projects, sections, BOM, IO, CSV/Excel export), Milestone 2 (multiple configurations, compare, RFQ), Milestone 2b (STEP layout upload, GLB viewing, section location tags), and Milestone 3 (seed layout, validation, duplicate project/configuration, catalog CSV import, deprecation defaults, audit log).
 
 ## Stack
 
@@ -12,6 +12,8 @@ This repository implements **Milestone 1** (auth, library, projects, sections, B
 - Optional Postgres via `docker-compose.yml` for team hosting
 - Local email/password auth with Admin / Engineer / Viewer roles
 - Server-side CSV and Excel exports (`exceljs`)
+- STEP → GLB conversion with `occt-import-js` (OpenCascade WASM), stored in millimeters
+- In-browser layout viewing with Three.js
 
 Schema notes: [`docs/SCHEMA.md`](docs/SCHEMA.md)
 
@@ -38,7 +40,7 @@ Password for all seeded users: `QuoteIO-Demo-2026`
 | engineer@quoteio.local | Engineer |
 | viewer@quoteio.local | Viewer |
 
-Seed project: **Cell 12 — Pick from Infeed, Place to Rack**, with Beckhoff and Siemens configurations.
+Seed project: **Cell 12 — Pick from Infeed, Place to Rack**, with Beckhoff and Siemens configurations and a simplified demo layout with section tags.
 
 ## Scripts
 
@@ -46,8 +48,18 @@ Seed project: **Cell 12 — Pick from Infeed, Place to Rack**, with Beckhoff and
 | --- | --- |
 | `npm run dev` | Start the app |
 | `npm test` | Export column contract tests (§8) |
-| `npm run db:seed` | Reload demo users, library, and Cell 12 |
+| `npm run db:seed` | Reload demo users, library, Cell 12, and demo layout |
 | `npm run build` | Production build |
+
+## Layout conversion
+
+Upload a `.stp` / `.step` file on the project Layout tab. QuoteIO stores the original STEP, converts it to GLB with `occt-import-js`, and serves the GLB to the Three.js viewer. Conversion requests millimeters. Default upload limit is 150 MB (`LAYOUT_UPLOAD_MAX_MB`).
+
+Conversion spike on this workstation: the bundled `testdata/cube.stp` sample converts successfully. Assemblies with very large triangle counts may need coarser tessellation; the current pipeline uses the importer defaults. Failed conversions keep the original STEP and surface the error on the Layout tab, with Retry conversion for editors.
+
+Replacing a layout creates a new revision and copies existing markers in model coordinates. Confirm scale and origin after re-upload.
+
+Uploaded files live under `uploads/layouts/` and are gitignored.
 
 ## Postgres (optional)
 
@@ -61,10 +73,10 @@ Then switch `prisma/schema.prisma` datasource provider to `postgresql`, set `DAT
 
 ## Export contracts
 
-BOM, IO, and RFQ downloads use the column lists in INITIAL_PROMPT §8. Unassigned IO is exported with `DeviceAssigned=No`. Custom BOM lines are flagged with `CustomLineFlag=Yes`.
+BOM, IO, RFQ, compare, and section-marker downloads use the column lists in INITIAL_PROMPT §8. Unassigned IO is exported with `DeviceAssigned=No`. Custom BOM lines are flagged with `CustomLineFlag=Yes`. RFQ packages snapshot BOM rows at issue time, write `IncludedOnRFQ` as `Yes` or `No`, and include incoterms. RFQ CSV downloads with an IO attachment are packaged as a ZIP of BOM and IO files.
 
 ## Out of scope in this build
 
-- 3D layout upload, STEP conversion, and section location tags (Milestone 2b)
-- SSO, catalog CSV import, quote response tracking
+- SSO, quote response tracking, nested-section layout tags
 - Electrical CAD, PLC programming, mechanical CAD authoring
+- Drag-to-reposition markers and layout snapshot images

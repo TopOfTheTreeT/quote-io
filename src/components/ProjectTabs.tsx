@@ -8,6 +8,7 @@ const TABS = [
   { href: "/io", label: "IO" },
   { href: "/compare", label: "Compare" },
   { href: "/rfq", label: "RFQs" },
+  { href: "/layout", label: "Layout" },
 ];
 
 export function ProjectTabs({

@@ -20,6 +20,7 @@ function libraryHref(query: LibraryQuery, patch: Partial<LibraryQuery> = {}) {
   if (next.manufacturer) params.set("manufacturer", next.manufacturer);
   if (next.categoryId) params.set("categoryId", next.categoryId);
   if (next.status) params.set("status", next.status);
+  else if (next.status === "") params.set("status", "ALL");
   if (next.view && next.view !== "cards") params.set("view", next.view);
   const encoded = params.toString();
   return encoded ? `/library?${encoded}` : "/library";
@@ -33,6 +34,7 @@ export default async function LibraryPage({
   await requirePageUser();
   const query = await searchParams;
   const view = query.view === "table" ? "table" : "cards";
+  const statusFilter = query.status === undefined ? "APPROVED" : query.status === "ALL" ? "" : query.status;
   const [categories, manufacturers] = await Promise.all([
     prisma.componentCategory.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
     prisma.component.findMany({ distinct: ["manufacturer"], select: { manufacturer: true } }),
@@ -51,7 +53,7 @@ export default async function LibraryPage({
         : {}),
       ...(query.manufacturer ? { manufacturer: query.manufacturer } : {}),
       ...(categoryIds ? { categoryId: { in: categoryIds } } : {}),
-      ...(query.status ? { approvalStatus: query.status as (typeof APPROVAL_STATUSES)[number] } : {}),
+      ...(statusFilter ? { approvalStatus: statusFilter as (typeof APPROVAL_STATUSES)[number] } : {}),
     },
     include: { category: true },
     orderBy: [{ manufacturer: "asc" }, { mpn: "asc" }],
@@ -92,8 +94,8 @@ export default async function LibraryPage({
             </option>
           ))}
         </select>
-        <select name="status" defaultValue={query.status ?? ""}>
-          <option value="">All statuses</option>
+        <select name="status" defaultValue={statusFilter || "ALL"}>
+          <option value="ALL">All statuses</option>
           {APPROVAL_STATUSES.map((status) => (
             <option key={status}>{status}</option>
           ))}

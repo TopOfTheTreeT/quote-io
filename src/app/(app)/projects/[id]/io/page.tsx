@@ -119,7 +119,7 @@ export default async function IoPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ config?: string; section?: string; type?: string; unassigned?: string }>;
+  searchParams: Promise<{ config?: string; section?: string; type?: string; unassigned?: string; device?: string }>;
 }) {
   const user = await requirePageUser();
   const { id } = await params;
@@ -138,6 +138,7 @@ export default async function IoPage({
           ...(sectionFilter ? { sectionId: { in: sectionFilter } } : {}),
           ...(query.type ? { type: query.type as (typeof IO_TYPES)[number] } : {}),
           ...(query.unassigned === "1" ? { bomLineId: null } : {}),
+          ...(query.device ? { bomLineId: query.device } : {}),
         },
         include: { bomLine: { include: { component: true } } },
         orderBy: { tag: "asc" },
@@ -172,6 +173,15 @@ export default async function IoPage({
         <a className="button secondary" href={`/projects/${id}/io?config=${configId}&unassigned=1`}>
           Unassigned device
         </a>
+        {devices.map((device) => (
+          <a
+            key={device.id}
+            className={`button ${query.device === device.id ? "" : "secondary"}`}
+            href={`/projects/${id}/io?config=${configId}&device=${device.id}`}
+          >
+            {device.tag ?? device.component?.mpn ?? device.customMpn ?? "Device"}
+          </a>
+        ))}
         {IO_TYPES.map((type) => (
           <a key={type} className="button secondary" href={`/projects/${id}/io?config=${configId}&type=${type}`}>
             {IO_TYPE_LABELS[type]}

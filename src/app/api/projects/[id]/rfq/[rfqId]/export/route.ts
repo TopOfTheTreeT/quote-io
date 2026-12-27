@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { canOverrideApprovedCatalog } from "@/lib/rbac";
 import { toCsv } from "@/lib/csv";
+import { zipStore } from "@/lib/zip";
+import { rfqLineEligible } from "@/lib/rfq-eligibility";
+import { writeAuditLog } from "@/lib/audit";
 import {
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
@@ -10,6 +12,7 @@ import {
   buildIoExportRows,
   buildRfqExportRows,
   rfqCsv,
+  rfqSnapshotToBomExport,
   workbookBuffer,
 } from "@/lib/exports";
 
@@ -29,21 +32,13 @@ export async function GET(
       requestedBy: true,
       project: { include: { sections: true } },
       configuration: true,
-      lines: { include: { bomLine: { include: { component: true } } } },
+      lines: true,
     },
   });
   if (!rfq) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const eligible = rfq.lines.filter((line) => {
-    if (!line.included) return false;
-    if (line.bomLine.isCustom) return canOverrideApprovedCatalog(user.role);
-    return (
-      line.bomLine.component?.approvalStatus === "APPROVED" || canOverrideApprovedCatalog(user.role)
-    );
-  });
-
   const bomRows = buildBomExportRows(
-    eligible.map((line) => line.bomLine),
+    rfq.lines.map((line) => rfqSnapshotToBomExport(line)),
     rfq.project.sections,
   );
   const rfqRows = buildRfqExportRows(bomRows, {
@@ -53,8 +48,9 @@ export async function GET(
     rfqDate: rfq.createdAt.toISOString().slice(0, 10),
     requestedBy: rfq.requestedBy.name,
     quoteByDate: rfq.quoteByDate?.toISOString().slice(0, 10) ?? "",
+    incoterms: rfq.incoterms ?? "",
     scopeNotes: rfq.scopeNotes ?? "",
-    included: eligible.map(() => true),
+    included: rfq.lines.map((line) => rfqLineEligible(line, user.role)),
   });
 
   const ioPoints =
@@ -90,6 +86,14 @@ export async function GET(
 
   const filename = `QuoteIO-RFQ-${rfq.vendor.name}-${rfq.configuration.name}`.replaceAll(/[^\w.-]+/g, "_");
 
+  await writeAuditLog({
+    actorId: user.id,
+    action: "RFQ_EXPORT",
+    entityType: "Rfq",
+    entityId: rfq.id,
+    detail: `${format} ${rfq.vendor.name}`,
+  });
+
   if (format === "xlsx") {
     const sheets = [
       { name: "RFQ", columns: RFQ_EXPORT_COLUMNS, rows: rfqRows },
@@ -106,15 +110,23 @@ export async function GET(
     });
   }
 
-  const csv =
-    rfq.ioMode === "NONE"
-      ? rfqCsv(rfqRows)
-      : `${rfqCsv(rfqRows)}\r\n${toCsv(IO_EXPORT_COLUMNS, ioExportRows)}`;
+  if (rfq.ioMode === "NONE") {
+    return new NextResponse(rfqCsv(rfqRows), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}.csv"`,
+      },
+    });
+  }
 
-  return new NextResponse(csv, {
+  const zip = zipStore([
+    { name: `${filename}-BOM.csv`, data: rfqCsv(rfqRows) },
+    { name: `${filename}-IO.csv`, data: toCsv(IO_EXPORT_COLUMNS, ioExportRows) },
+  ]);
+  return new NextResponse(zip, {
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${filename}.csv"`,
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename="${filename}.zip"`,
     },
   });
 }

@@ -4,11 +4,26 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requireEditor } from "@/lib/access";
 import { canAddCustomBomLine } from "@/lib/rbac";
+import {
+  requireConfigurationBomLine,
+  requireProjectBomLine,
+  requireProjectConfiguration,
+  requireProjectIoPoint,
+  requireProjectSection,
+} from "@/lib/scope";
 import type { IoDirection, IoType } from "@/generated/prisma/client";
 
 function text(formData: FormData, key: string) {
   const value = String(formData.get(key) ?? "").trim();
   return value.length ? value : null;
+}
+
+function positiveQuantity(value: FormDataEntryValue | null) {
+  const quantity = Number(value ?? 1);
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    throw new Error("Quantity must be greater than zero");
+  }
+  return quantity;
 }
 
 export async function addCatalogBomLineAction(formData: FormData) {
@@ -17,7 +32,8 @@ export async function addCatalogBomLineAction(formData: FormData) {
   const projectId = String(formData.get("projectId") ?? "");
   const sectionId = String(formData.get("sectionId") ?? "");
   const componentId = String(formData.get("componentId") ?? "");
-  const quantity = Number(formData.get("quantity") ?? 1);
+  await requireProjectConfiguration(projectId, configurationId);
+  await requireProjectSection(projectId, sectionId);
   const component = await prisma.component.findUnique({ where: { id: componentId } });
   if (!component) throw new Error("Catalog component not found");
   if (component.approvalStatus === "DEPRECATED") {
@@ -31,7 +47,7 @@ export async function addCatalogBomLineAction(formData: FormData) {
       configurationId,
       sectionId,
       componentId,
-      quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : 1,
+      quantity: positiveQuantity(formData.get("quantity")),
       uom: component.uom,
       tag: text(formData, "tag"),
       notes: text(formData, "notes"),
@@ -45,15 +61,20 @@ export async function addCustomBomLineAction(formData: FormData) {
   if (!canAddCustomBomLine(user.role)) throw new Error("Custom lines require Engineer or Admin");
   const configurationId = String(formData.get("configurationId") ?? "");
   const projectId = String(formData.get("projectId") ?? "");
+  const sectionId = String(formData.get("sectionId") ?? "");
+  await requireProjectConfiguration(projectId, configurationId);
+  await requireProjectSection(projectId, sectionId);
+  const description = String(formData.get("description") ?? "").trim();
+  if (!description) throw new Error("Custom line description is required");
   await prisma.bomLine.create({
     data: {
       configurationId,
-      sectionId: String(formData.get("sectionId") ?? ""),
+      sectionId,
       isCustom: true,
       customManufacturer: text(formData, "manufacturer"),
       customMpn: text(formData, "mpn"),
-      customDescription: String(formData.get("description") ?? "").trim(),
-      quantity: Number(formData.get("quantity") ?? 1) || 1,
+      customDescription: description,
+      quantity: positiveQuantity(formData.get("quantity")),
       uom: String(formData.get("uom") ?? "ea") || "ea",
       tag: text(formData, "tag"),
       notes: text(formData, "notes"),
@@ -66,11 +87,18 @@ export async function updateBomLineAction(formData: FormData) {
   await requireEditor();
   const id = String(formData.get("id") ?? "");
   const projectId = String(formData.get("projectId") ?? "");
+  const configurationId = String(formData.get("configurationId") ?? "");
   const sectionId = String(formData.get("sectionId") ?? "");
+  if (configurationId) await requireProjectConfiguration(projectId, configurationId);
+  const line = configurationId
+    ? await requireConfigurationBomLine(configurationId, id)
+    : await prisma.bomLine.findUnique({ where: { id } });
+  if (!line) throw new Error("BOM line not found");
+  if (sectionId) await requireProjectSection(projectId, sectionId);
   await prisma.bomLine.update({
     where: { id },
     data: {
-      quantity: Number(formData.get("quantity") ?? 1) || 1,
+      quantity: positiveQuantity(formData.get("quantity")),
       tag: text(formData, "tag"),
       notes: text(formData, "notes"),
       ...(sectionId ? { sectionId } : {}),
@@ -83,6 +111,7 @@ export async function deleteBomLineAction(formData: FormData) {
   await requireEditor();
   const id = String(formData.get("id") ?? "");
   const projectId = String(formData.get("projectId") ?? "");
+  await requireProjectBomLine(projectId, id);
   await prisma.ioPoint.updateMany({ where: { bomLineId: id }, data: { bomLineId: null } });
   await prisma.bomLine.delete({ where: { id } });
   revalidatePath(`/projects/${projectId}`);
@@ -92,16 +121,22 @@ export async function saveIoPointAction(formData: FormData) {
   await requireEditor();
   const id = text(formData, "id");
   const projectId = String(formData.get("projectId") ?? "");
+  const configurationId = String(formData.get("configurationId") ?? "");
+  const sectionId = String(formData.get("sectionId") ?? "");
+  await requireProjectConfiguration(projectId, configurationId);
+  await requireProjectSection(projectId, sectionId);
+  const bomLineId = text(formData, "bomLineId");
+  if (bomLineId) await requireConfigurationBomLine(configurationId, bomLineId);
   const data = {
-    configurationId: String(formData.get("configurationId") ?? ""),
-    sectionId: String(formData.get("sectionId") ?? ""),
+    configurationId,
+    sectionId,
     type: String(formData.get("type") ?? "DI") as IoType,
     tag: String(formData.get("tag") ?? "").trim(),
     direction: String(formData.get("direction") ?? "INPUT") as IoDirection,
     dataType: text(formData, "dataType"),
     description: text(formData, "description"),
     notes: text(formData, "notes"),
-    bomLineId: text(formData, "bomLineId"),
+    bomLineId,
     channelRef: text(formData, "channelRef"),
   };
   if (!data.tag) throw new Error("IO tag is required");
@@ -112,6 +147,9 @@ export async function saveIoPointAction(formData: FormData) {
 
 export async function deleteIoPointAction(formData: FormData) {
   await requireEditor();
-  await prisma.ioPoint.delete({ where: { id: String(formData.get("id") ?? "") } });
-  revalidatePath(`/projects/${String(formData.get("projectId") ?? "")}`);
+  const id = String(formData.get("id") ?? "");
+  const projectId = String(formData.get("projectId") ?? "");
+  await requireProjectIoPoint(projectId, id);
+  await prisma.ioPoint.delete({ where: { id } });
+  revalidatePath(`/projects/${projectId}`);
 }

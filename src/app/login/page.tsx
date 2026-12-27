@@ -1,10 +1,14 @@
+import { redirect } from "next/navigation";
 import { loginAction } from "@/app/actions/auth";
+import { getSessionUser } from "@/lib/auth";
 
 export default async function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
+  const user = await getSessionUser();
+  if (user) redirect("/projects");
   const params = await searchParams;
   return (
     <div className="auth-wrap">
