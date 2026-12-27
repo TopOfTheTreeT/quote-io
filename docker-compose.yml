@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quoteio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: quoteio
+      POSTGRES_PASSWORD: quoteio
+      POSTGRES_DB: quoteio
+    ports:
+      - "5432:5432"
+    volumes:
+      - quoteio_pg:/var/lib/postgresql/data
+
+volumes:
+  quoteio_pg:

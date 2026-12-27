@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserRole {
+  ADMIN
+  ENGINEER
+  VIEWER
+}
+
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum ApprovalStatus {
+  DRAFT
+  APPROVED
+  DEPRECATED
+}
+
+enum IoType {
+  DI
+  DO
+  AI
+  AO
+  SAFETY_DI
+  SAFETY_DO
+  ETHERNET_IP
+  PROFINET
+  ROBOT_SIGNAL
+  OTHER
+}
+
+enum IoDirection {
+  INPUT
+  OUTPUT
+  BIDIRECTIONAL
+}
+
+enum ProjectMemberRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum RfqIoMode {
+  NONE
+  SUMMARY
+  FULL
+}
+
+enum LayoutStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(ENGINEER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdProjects Project[]         @relation("ProjectCreator")
+  memberships     ProjectMember[]
+  rfqs            Rfq[]
+  layoutUploads   LayoutRevision[]
+  placedMarkers   SectionMarker[]
+  auditLogs       AuditLog[]
+}
+
+model Vendor {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  contact   String?
+  email     String?
+  phone     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  skus ComponentVendorSku[]
+  rfqs Rfq[]
+}
+
+model ComponentCategory {
+  id        String  @id @default(cuid())
+  name      String
+  parentId  String?
+  sortOrder Int     @default(0)
+
+  parent     ComponentCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children   ComponentCategory[] @relation("CategoryTree")
+  components Component[]
+
+  @@index([parentId])
+}
+
+model Component {
+  id                 String         @id @default(cuid())
+  manufacturer       String
+  mpn                String
+  description        String
+  categoryId         String
+  uom                String         @default("ea")
+  listPrice          Float?
+  leadTimeDays       Int?
+  datasheetUrl       String?
+  imageUrl           String?
+  internalPartNumber String?
+  approvalStatus     ApprovalStatus @default(DRAFT)
+  notes              String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  category   ComponentCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  vendorSkus ComponentVendorSku[]
+  bomLines   BomLine[]
+
+  @@unique([manufacturer, mpn])
+  @@index([categoryId])
+  @@index([approvalStatus])
+  @@index([manufacturer])
+}
+
+model ComponentVendorSku {
+  id          String @id @default(cuid())
+  componentId String
+  vendorId    String
+  sku         String
+
+  component Component @relation(fields: [componentId], references: [id], onDelete: Cascade)
+  vendor    Vendor    @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([componentId, vendorId])
+}
+
+model Project {
+  id            String        @id @default(cuid())
+  name          String
+  customer      String?
+  site          String?
+  description   String?
+  targetDate    DateTime?
+  revisionLabel String?
+  tags          String?
+  notes         String?
+  status        ProjectStatus @default(DRAFT)
+  createdById   String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  createdBy      User             @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  members        ProjectMember[]
+  sections       Section[]
+  configurations Configuration[]
+  rfqs           Rfq[]
+  layouts        LayoutRevision[]
+
+  @@index([status])
+  @@index([createdById])
+}
+
+model ProjectMember {
+  id        String            @id @default(cuid())
+  projectId String
+  userId    String
+  role      ProjectMemberRole
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+}
+
+model Section {
+  id        String  @id @default(cuid())
+  projectId String
+  parentId  String?
+  name      String
+  sortOrder Int     @default(0)
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent   Section?  @relation("SectionTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Section[] @relation("SectionTree")
+  bomLines BomLine[]
+  ioPoints IoPoint[]
+  markers  SectionMarker[]
+
+  @@index([projectId])
+  @@index([parentId])
+}
+
+model Configuration {
+  id         String   @id @default(cuid())
+  projectId  String
+  name       String
+  isBaseline Boolean  @default(false)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  bomLines BomLine[]
+  ioPoints IoPoint[]
+  rfqs     Rfq[]
+
+  @@index([projectId])
+}
+
+model BomLine {
+  id                 String  @id @default(cuid())
+  configurationId    String
+  sectionId          String
+  componentId        String?
+  isCustom           Boolean @default(false)
+  customManufacturer String?
+  customMpn          String?
+  customDescription  String?
+  quantity           Float   @default(1)
+  uom                String  @default("ea")
+  tag                String?
+  locationNote       String?
+  spareQty           Float?
+  mountPanelRef      String?
+  notes              String?
+  sortOrder          Int     @default(0)
+
+  configuration Configuration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  section       Section       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  component     Component?    @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  ioPoints      IoPoint[]
+  rfqLines      RfqLine[]
+
+  @@index([configurationId])
+  @@index([sectionId])
+  @@index([componentId])
+}
+
+model IoPoint {
+  id              String      @id @default(cuid())
+  configurationId String
+  sectionId       String
+  type            IoType
+  tag             String
+  direction       IoDirection
+  dataType        String?
+  description     String?
+  debounceMs      Int?
+  notes           String?
+  bomLineId       String?
+  channelRef      String?
+  sortOrder       Int         @default(0)
+
+  configuration Configuration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  section       Section       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  bomLine       BomLine?      @relation(fields: [bomLineId], references: [id], onDelete: SetNull)
+
+  @@index([configurationId])
+  @@index([sectionId])
+  @@index([bomLineId])
+  @@index([tag])
+}
+
+model Rfq {
+  id              String    @id @default(cuid())
+  projectId       String
+  configurationId String
+  vendorId        String
+  requestedById   String
+  quoteByDate     DateTime?
+  scopeNotes      String?
+  incoterms       String?
+  ioMode          RfqIoMode @default(NONE)
+  createdAt       DateTime  @default(now())
+
+  project       Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  configuration Configuration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  vendor        Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  requestedBy   User          @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  lines         RfqLine[]
+
+  @@index([projectId])
+}
+
+model RfqLine {
+  id             String  @id @default(cuid())
+  rfqId          String
+  bomLineId      String?
+  included       Boolean @default(true)
+  sectionPath    String  @default("")
+  tag            String?
+  manufacturer   String  @default("")
+  mpn            String  @default("")
+  description    String  @default("")
+  quantity       Float   @default(1)
+  uom            String  @default("ea")
+  catalogId      String?
+  isCustom       Boolean @default(false)
+  unitPrice      Float?
+  leadTimeDays   Int?
+  notes          String?
+  approvalStatus String?
+
+  rfq     Rfq      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  bomLine BomLine? @relation(fields: [bomLineId], references: [id], onDelete: SetNull)
+
+  @@unique([rfqId, bomLineId])
+}
+
+model LayoutRevision {
+  id           String       @id @default(cuid())
+  projectId    String
+  revision     Int
+  filename     String
+  originalPath String
+  glbPath      String?
+  status       LayoutStatus @default(PENDING)
+  units        String?
+  error        String?
+  notes        String?
+  isActive     Boolean      @default(true)
+  uploadedById String
+  createdAt    DateTime     @default(now())
+
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  uploadedBy User            @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  markers    SectionMarker[]
+
+  @@unique([projectId, revision])
+  @@index([projectId, isActive])
+}
+
+model SectionMarker {
+  id               String   @id @default(cuid())
+  layoutRevisionId String
+  sectionId        String
+  x                Float
+  y                Float
+  z                Float
+  normalX          Float?
+  normalY          Float?
+  normalZ          Float?
+  placedById       String
+  placedAt         DateTime @default(now())
+
+  layout   LayoutRevision @relation(fields: [layoutRevisionId], references: [id], onDelete: Cascade)
+  section  Section        @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  placedBy User           @relation(fields: [placedById], references: [id], onDelete: Restrict)
+
+  @@index([layoutRevisionId])
+  @@index([sectionId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String?
+  detail     String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+}
