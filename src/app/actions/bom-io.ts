@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireEditor } from "@/lib/access";
 import { canAddCustomBomLine } from "@/lib/rbac";
+import { deviceCategoryNames, ioMappingWarnings } from "@/lib/io-mapping";
 import {
   requireConfigurationBomLine,
   requireProjectBomLine,
@@ -140,9 +142,38 @@ export async function saveIoPointAction(formData: FormData) {
     channelRef: text(formData, "channelRef"),
   };
   if (!data.tag) throw new Error("IO tag is required");
-  if (id) await prisma.ioPoint.update({ where: { id }, data });
-  else await prisma.ioPoint.create({ data });
+  const saved = id
+    ? await prisma.ioPoint.update({ where: { id }, data })
+    : await prisma.ioPoint.create({ data });
   revalidatePath(`/projects/${projectId}`);
+
+  const [categories, siblings, device] = await Promise.all([
+    prisma.componentCategory.findMany({ select: { id: true, name: true, parentId: true } }),
+    prisma.ioPoint.findMany({
+      where: { configurationId },
+      select: { id: true, tag: true, bomLineId: true, channelRef: true },
+    }),
+    bomLineId
+      ? prisma.bomLine.findUnique({
+          where: { id: bomLineId },
+          include: { component: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  const warnings = ioMappingWarnings({
+    type: data.type,
+    direction: data.direction,
+    bomLineId,
+    channelRef: data.channelRef,
+    deviceCategoryNames: deviceCategoryNames(device?.component?.categoryId, categories),
+    occupied: siblings,
+    pointId: saved.id,
+  });
+  if (warnings.length) {
+    redirect(
+      `/projects/${projectId}/io?config=${configurationId}&warn=${encodeURIComponent(warnings.join(" · "))}`,
+    );
+  }
 }
 
 export async function deleteIoPointAction(formData: FormData) {

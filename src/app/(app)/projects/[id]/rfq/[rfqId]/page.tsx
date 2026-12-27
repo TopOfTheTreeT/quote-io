@@ -1,5 +1,6 @@
 import { loadProject, requirePageUser } from "@/lib/access";
 import { prisma } from "@/lib/db";
+import { rfqLineEligible } from "@/lib/rfq-eligibility";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 
@@ -8,7 +9,7 @@ export default async function RfqDetailPage({
 }: {
   params: Promise<{ id: string; rfqId: string }>;
 }) {
-  await requirePageUser();
+  const user = await requirePageUser();
   const { id, rfqId } = await params;
   const project = await loadProject(id);
   const rfq = await prisma.rfq.findFirst({
@@ -18,9 +19,12 @@ export default async function RfqDetailPage({
       configuration: true,
       requestedBy: true,
       lines: true,
+      ioPoints: true,
     },
   });
   if (!rfq) notFound();
+  const includedCount = rfq.lines.filter((line) => rfqLineEligible(line, user.role)).length;
+  const canDownload = includedCount > 0;
 
   return (
     <div className="stack">
@@ -36,15 +40,32 @@ export default async function RfqDetailPage({
         <div>Quote by: {rfq.quoteByDate?.toISOString().slice(0, 10) ?? "—"}</div>
         <div>Incoterms: {rfq.incoterms ?? "—"}</div>
         <div>IO attachment: {rfq.ioMode}</div>
+        <div>Included lines: {includedCount}</div>
         <div>Scope: {rfq.scopeNotes ?? "—"}</div>
-        <div className="row">
-          <a className="button" href={`/api/projects/${id}/rfq/${rfq.id}/export?format=csv`}>
-            {rfq.ioMode === "NONE" ? "Download CSV" : "Download ZIP"}
-          </a>
-          <a className="button secondary" href={`/api/projects/${id}/rfq/${rfq.id}/export?format=xlsx`}>
-            Download Excel
-          </a>
-        </div>
+        {canDownload ? (
+          <div className="row">
+            <a className="button" href={`/api/projects/${id}/rfq/${rfq.id}/export?format=csv`}>
+              {rfq.ioMode === "NONE" ? "Download vendor CSV" : "Download vendor ZIP"}
+            </a>
+            <a className="button secondary" href={`/api/projects/${id}/rfq/${rfq.id}/export?format=xlsx`}>
+              Download vendor Excel
+            </a>
+            <a
+              className="button secondary"
+              href={`/api/projects/${id}/rfq/${rfq.id}/export?format=csv&profile=internal`}
+            >
+              {rfq.ioMode === "NONE" ? "Download internal CSV" : "Download internal ZIP"}
+            </a>
+            <a
+              className="button secondary"
+              href={`/api/projects/${id}/rfq/${rfq.id}/export?format=xlsx&profile=internal`}
+            >
+              Download internal Excel
+            </a>
+          </div>
+        ) : (
+          <p className="muted">This package has no included lines, so downloads are blocked.</p>
+        )}
       </div>
       <div className="panel">
         <table>

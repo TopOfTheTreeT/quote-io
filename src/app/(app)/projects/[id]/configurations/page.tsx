@@ -104,7 +104,7 @@ export default async function ConfigurationsPage({ params }: { params: Promise<{
                         <DeleteButton
                           action={deleteConfigurationAction}
                           title={`Delete ${configuration.name}`}
-                          message={`Delete ${configuration.name} and its BOM, IO, and RFQs?`}
+                          message={`Delete ${configuration.name} and its BOM and IO? Configurations with issued RFQs cannot be deleted.`}
                           ariaLabel={`Delete ${configuration.name}`}
                         >
                           <input type="hidden" name="projectId" value={id} />

@@ -109,6 +109,11 @@ a {
   color: var(--muted);
 }
 
+.form-error {
+  margin: 0;
+  color: var(--warn);
+}
+
 .row {
   display: flex;
   gap: 0.75rem;

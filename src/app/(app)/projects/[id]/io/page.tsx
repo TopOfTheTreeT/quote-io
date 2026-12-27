@@ -7,6 +7,7 @@ import { loadProject, requirePageUser, selectedConfigurationId } from "@/lib/acc
 import { prisma } from "@/lib/db";
 import { canEditProjects } from "@/lib/rbac";
 import { DATA_TYPES, IO_DIRECTION_LABELS, IO_DIRECTIONS, IO_TYPE_LABELS, IO_TYPES } from "@/lib/constants";
+import { deviceCategoryNames, ioMappingWarnings, isIoCapableDevice } from "@/lib/io-mapping";
 import { sectionAndDescendantIds, sectionPath } from "@/lib/section-path";
 
 function IoPointFields({
@@ -119,7 +120,14 @@ export default async function IoPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ config?: string; section?: string; type?: string; unassigned?: string; device?: string }>;
+  searchParams: Promise<{
+    config?: string;
+    section?: string;
+    type?: string;
+    unassigned?: string;
+    device?: string;
+    warn?: string;
+  }>;
 }) {
   const user = await requirePageUser();
   const { id } = await params;
@@ -144,22 +152,48 @@ export default async function IoPage({
         orderBy: { tag: "asc" },
       })
     : [];
-  const devices = configId
-    ? await prisma.bomLine.findMany({
-        where: { configurationId: configId },
-        include: { component: true },
-        orderBy: { tag: "asc" },
-      })
-    : [];
+  const [allDevices, categories, allPoints] = configId
+    ? await Promise.all([
+        prisma.bomLine.findMany({
+          where: { configurationId: configId },
+          include: { component: true },
+          orderBy: { tag: "asc" },
+        }),
+        prisma.componentCategory.findMany({ select: { id: true, name: true, parentId: true } }),
+        prisma.ioPoint.findMany({
+          where: { configurationId: configId },
+          select: { id: true, tag: true, type: true, direction: true, bomLineId: true, channelRef: true },
+        }),
+      ])
+    : [[], [], []];
+  const devices = allDevices.filter((device) => isIoCapableDevice(device, categories));
   const tagCounts = points.reduce<Record<string, number>>((acc, point) => {
     acc[point.tag] = (acc[point.tag] ?? 0) + 1;
     return acc;
   }, {});
+  const warningsById = Object.fromEntries(
+    allPoints.map((point) => {
+      const device = allDevices.find((line) => line.id === point.bomLineId);
+      return [
+        point.id,
+        ioMappingWarnings({
+          type: point.type,
+          direction: point.direction,
+          bomLineId: point.bomLineId,
+          channelRef: point.channelRef,
+          deviceCategoryNames: deviceCategoryNames(device?.component?.categoryId, categories),
+          occupied: allPoints,
+          pointId: point.id,
+        }),
+      ];
+    }),
+  );
 
   return (
     <div>
       <h1 className="page-title">{project.name}</h1>
       <ProjectTabs projectId={id} active="IO" configId={configId} />
+      {query.warn ? <p className="form-error">{query.warn}</p> : null}
       <div className="row" style={{ marginBottom: 12 }}>
         {project.configurations.map((configuration) => (
           <a
@@ -250,6 +284,11 @@ export default async function IoPage({
                       {point.tag}{" "}
                       {tagCounts[point.tag] > 1 ? <span className="badge warn">Duplicate tag</span> : null}
                       {!point.bomLineId ? <span className="badge warn">Device not assigned</span> : null}
+                      {(warningsById[point.id] ?? []).map((warning) => (
+                        <span key={warning} className="badge warn">
+                          {warning}
+                        </span>
+                      ))}
                     </td>
                     <td>{IO_TYPE_LABELS[point.type]}</td>
                     <td>{IO_DIRECTION_LABELS[point.direction]}</td>
@@ -271,7 +310,11 @@ export default async function IoPage({
                               configurationId={configId}
                               point={point}
                               sections={project.sections}
-                              devices={devices}
+                              devices={
+                                point.bomLineId && !devices.some((device) => device.id === point.bomLineId)
+                                  ? [...devices, ...allDevices.filter((device) => device.id === point.bomLineId)]
+                                  : devices
+                              }
                             />
                           </FormModal>
                           <DeleteButton

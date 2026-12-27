@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { ProjectTabs } from "@/components/ProjectTabs";
 import { FormModal } from "@/components/FormModal";
+import { RfqCreateForm } from "@/components/RfqCreateForm";
 import { createRfqAction } from "@/app/actions/rfq";
 import { loadProject, requirePageUser, selectedConfigurationId } from "@/lib/access";
 import { prisma } from "@/lib/db";
 import { canEditProjects } from "@/lib/rbac";
+import { rfqLineEligible } from "@/lib/rfq-eligibility";
 import { sectionPath } from "@/lib/section-path";
 
 export default async function RfqListPage({
@@ -20,18 +22,19 @@ export default async function RfqListPage({
   const project = await loadProject(id);
   const configId = selectedConfigurationId(project.configurations, query.config);
   const editable = canEditProjects(user.role);
+  const configurationIds = project.configurations.map((configuration) => configuration.id);
   const [vendors, categories, lines, rfqs] = await Promise.all([
     prisma.vendor.findMany({ orderBy: { name: "asc" } }),
-    prisma.componentCategory.findMany({ orderBy: { name: "asc" } }),
-    configId
+    prisma.componentCategory.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),
+    configurationIds.length
       ? prisma.bomLine.findMany({
-          where: { configurationId: configId },
+          where: { configurationId: { in: configurationIds } },
           include: { component: { include: { category: true } } },
         })
       : Promise.resolve([]),
     prisma.rfq.findMany({
       where: { projectId: id },
-      include: { vendor: true, configuration: true },
+      include: { vendor: true, configuration: true, requestedBy: true, lines: true },
       orderBy: { createdAt: "desc" },
     }),
   ]);
@@ -52,79 +55,45 @@ export default async function RfqListPage({
               wide
             >
               <input type="hidden" name="projectId" value={id} />
-              <label>
-                Configuration
-                <select name="configurationId" defaultValue={configId}>
-                  {project.configurations.map((configuration) => (
-                    <option key={configuration.id} value={configuration.id}>
-                      {configuration.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Vendor
-                <select name="vendorId" required>
-                  {vendors.map((vendor) => (
-                    <option key={vendor.id} value={vendor.id}>
-                      {vendor.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <fieldset>
-                <legend>Exclude categories</legend>
-                {categories.map((category) => (
-                  <label key={category.id} style={{ flexDirection: "row", alignItems: "center" }}>
-                    <input type="checkbox" name="excludeCategory" value={category.id} />
-                    {category.name}
-                  </label>
-                ))}
-              </fieldset>
-              <input type="hidden" name="lineSelection" value="1" />
-              <fieldset>
-                <legend>Include BOM lines</legend>
-                {lines.map((line) => (
-                  <label key={line.id} style={{ flexDirection: "row", alignItems: "center" }}>
-                    <input type="checkbox" name="includeLine" value={line.id} defaultChecked />
-                    {sectionPath(line.sectionId, project.sections)} · {line.tag ?? "—"} ·{" "}
-                    {line.isCustom ? line.customMpn : line.component?.mpn}{" "}
-                    {line.isCustom ? <span className="badge custom">Custom</span> : null}
-                  </label>
-                ))}
-              </fieldset>
-              <label>
-                IO attachment
-                <select name="ioMode" defaultValue="NONE">
-                  <option value="NONE">Do not attach IO</option>
-                  <option value="SUMMARY">IO summary</option>
-                  <option value="FULL">Full IO list</option>
-                </select>
-              </label>
-              <label>
-                Quote by date
-                <input type="date" name="quoteByDate" />
-              </label>
-              <label>
-                Incoterms
-                <input name="incoterms" placeholder="FCA" />
-              </label>
-              <label>
-                Scope notes
-                <textarea name="scopeNotes" rows={3} />
-              </label>
+              <RfqCreateForm
+                configurations={project.configurations.map((configuration) => ({
+                  id: configuration.id,
+                  name: configuration.name,
+                }))}
+                defaultConfigId={configId}
+                vendors={vendors.map((vendor) => ({ id: vendor.id, name: vendor.name }))}
+                categories={categories.map((category) => ({
+                  id: category.id,
+                  name: category.name,
+                  parentId: category.parentId,
+                  sortOrder: category.sortOrder,
+                }))}
+                lines={lines.map((line) => ({
+                  id: line.id,
+                  configurationId: line.configurationId,
+                  sectionPath: sectionPath(line.sectionId, project.sections),
+                  tag: line.tag,
+                  mpn: line.isCustom ? (line.customMpn ?? "") : (line.component?.mpn ?? ""),
+                  isCustom: line.isCustom,
+                  categoryId: line.component?.categoryId ?? null,
+                }))}
+              />
             </FormModal>
           ) : null}
         </div>
         {rfqs.length ? (
           <ul>
-            {rfqs.map((rfq) => (
-              <li key={rfq.id}>
-                <Link href={`/projects/${id}/rfq/${rfq.id}`}>
-                  {rfq.vendor.name} · {rfq.configuration.name} · {rfq.createdAt.toISOString().slice(0, 10)}
-                </Link>
-              </li>
-            ))}
+            {rfqs.map((rfq) => {
+              const includedCount = rfq.lines.filter((line) => rfqLineEligible(line, user.role)).length;
+              return (
+                <li key={rfq.id}>
+                  <Link href={`/projects/${id}/rfq/${rfq.id}`}>
+                    {rfq.vendor.name} · {rfq.configuration.name} · {rfq.createdAt.toISOString().slice(0, 10)} ·{" "}
+                    {includedCount} included · {rfq.requestedBy.name}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="muted">No RFQ packages yet.</p>

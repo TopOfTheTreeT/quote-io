@@ -4,11 +4,13 @@ import {
   BOM_EXPORT_COLUMNS,
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
+  RFQ_VENDOR_EXPORT_COLUMNS,
   MARKER_EXPORT_COLUMNS,
   COMPARE_EXPORT_COLUMNS,
   type BomExportRow,
   type IoExportRow,
   type RfqExportRow,
+  type RfqVendorExportRow,
   type MarkerExportRow,
   type CompareExportRow,
 } from "@/lib/export-columns";
@@ -117,6 +119,36 @@ export function buildIoExportRows(
   });
 }
 
+export function buildRfqIoExportRows(
+  points: Array<{
+    sectionPath: string;
+    tag: string;
+    type: string;
+    direction: string;
+    dataType: string | null;
+    description: string | null;
+    deviceAssigned: boolean;
+    deviceTag: string | null;
+    deviceMpn: string | null;
+    channelRef: string | null;
+    notes: string | null;
+  }>,
+): IoExportRow[] {
+  return points.map((point) => ({
+    SectionPath: point.sectionPath,
+    IOTag: point.tag,
+    Type: IO_TYPE_LABELS[point.type as keyof typeof IO_TYPE_LABELS] ?? point.type,
+    Direction: point.direction,
+    DataType: point.dataType ?? "",
+    Description: point.description ?? "",
+    DeviceAssigned: point.deviceAssigned ? "Yes" : "No",
+    DeviceTag: point.deviceTag ?? "",
+    DeviceMPN: point.deviceMpn ?? "",
+    ChannelRef: point.channelRef ?? "",
+    Notes: point.notes ?? "",
+  }));
+}
+
 export function buildRfqExportRows(
   bomRows: BomExportRow[],
   meta: {
@@ -143,6 +175,29 @@ export function buildRfqExportRows(
     Incoterms: meta.incoterms,
     ScopeNotes: meta.scopeNotes,
     IncludedOnRFQ: meta.included[index] === false ? "No" : "Yes",
+  }));
+}
+
+export function toVendorRfqRows(rows: RfqExportRow[]): RfqVendorExportRow[] {
+  return rows.map((row) => ({
+    SectionPath: row.SectionPath,
+    Tag: row.Tag,
+    Manufacturer: row.Manufacturer,
+    MPN: row.MPN,
+    Description: row.Description,
+    Quantity: row.Quantity,
+    UOM: row.UOM,
+    CustomLineFlag: row.CustomLineFlag,
+    Notes: row.Notes,
+    ProductName: row.ProductName,
+    VendorName: row.VendorName,
+    ProjectName: row.ProjectName,
+    ConfigurationName: row.ConfigurationName,
+    RFQDate: row.RFQDate,
+    RequestedBy: row.RequestedBy,
+    QuoteByDate: row.QuoteByDate,
+    Incoterms: row.Incoterms,
+    ScopeNotes: row.ScopeNotes,
   }));
 }
 
@@ -196,6 +251,10 @@ export function rfqCsv(rows: RfqExportRow[]) {
   return toCsv(RFQ_EXPORT_COLUMNS, rows);
 }
 
+export function rfqVendorCsv(rows: RfqVendorExportRow[]) {
+  return toCsv(RFQ_VENDOR_EXPORT_COLUMNS, rows);
+}
+
 export function markerCsv(rows: MarkerExportRow[]) {
   return toCsv(MARKER_EXPORT_COLUMNS, rows);
 }
@@ -228,6 +287,7 @@ export {
   BOM_EXPORT_COLUMNS,
   IO_EXPORT_COLUMNS,
   RFQ_EXPORT_COLUMNS,
+  RFQ_VENDOR_EXPORT_COLUMNS,
   MARKER_EXPORT_COLUMNS,
   COMPARE_EXPORT_COLUMNS,
 };

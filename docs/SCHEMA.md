@@ -12,7 +12,7 @@ Reviewed against INITIAL_PROMPT §5 (domain model) and §7 (functional requireme
 - Configurations own independent BOM and IO. Exactly one baseline per project is enforced in application logic.
 - Layout is project-scoped. `LayoutRevision` stores the original STEP, derived GLB, conversion status, and units. `SectionMarker` stores millimeter coordinates on the active revision. Markers attach only to top-level sections in Milestone 2b.
 - RFQ tables are included so Milestone 2 can attach without a remodel.
-- `AuditLog` records library changes, RFQ exports, catalog import, and layout uploads.
+- `AuditLog` records library changes, RFQ create/export, catalog import, and layout uploads.
 - Roles: `User.role` is org-wide (Admin / Engineer / Viewer). `ProjectMember` is optional collaboration metadata for later.
 
 ## Entity relationship (logical)
@@ -48,6 +48,7 @@ Configuration 1──* Rfq
 BomLine 1──* IoPoint (optional device assignment)
 
 Rfq 1──* RfqLine *──1 BomLine (optional after snapshot)
+Rfq 1──* RfqIoPoint
 ```
 
 ## Tables
@@ -65,7 +66,7 @@ Rfq 1──* RfqLine *──1 BomLine (optional after snapshot)
 | Configuration | FR-30, FR-31 | independent BOM/IO, baseline flag |
 | BomLine | FR-40–43 | catalog or custom, qty, tag, section |
 | IoPoint | FR-50–52 | type, direction, tag, optional device/channel |
-| Rfq / RfqLine | FR-60–62 | one vendor per RFQ; per-line inclusion; BOM snapshot at issue time |
+| Rfq / RfqLine / RfqIoPoint | FR-60–62 | one vendor per RFQ; per-line inclusion; BOM and IO snapshot at issue time; configuration delete is blocked while RFQs exist |
 | LayoutRevision | FR-90–91 | STEP original + GLB, conversion status, one active revision |
 | SectionMarker | FR-93–96 | top-level section tag, XYZ + optional normal, millimeters |
 | AuditLog | FR-3 / M3 | library, RFQ export, import, layout events |
@@ -79,4 +80,4 @@ Rfq 1──* RfqLine *──1 BomLine (optional after snapshot)
 
 ## Export contracts
 
-BOM, IO, RFQ, compare, and section-marker column lists live in `src/lib/export-columns.ts` and are covered by `src/lib/exports.test.ts`.
+BOM, IO, RFQ, compare, and section-marker column lists live in `src/lib/export-columns.ts` and are covered by `src/lib/exports.test.ts`. Vendor RFQ files use `RFQ_VENDOR_EXPORT_COLUMNS`; internal RFQ files keep the full BOM price columns.
