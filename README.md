@@ -80,3 +80,7 @@ BOM, IO, RFQ, compare, and section-marker downloads use the column lists in INIT
 - SSO, quote response tracking, nested-section layout tags
 - Electrical CAD, PLC programming, mechanical CAD authoring
 - Drag-to-reposition markers and layout snapshot images
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

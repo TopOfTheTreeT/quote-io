@@ -19,12 +19,18 @@ export function LibraryCard({ component }: { component: LibraryCardComponent }) 
   return (
     <article className="library-card">
       <div className="library-card-image">
-        {isRemoteLibraryImage(src) ? (
-          // Admin-entered remote URLs are shown as-is so the optimizer is not opened to arbitrary hosts.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={alt} />
+        {src ? (
+          isRemoteLibraryImage(src) ? (
+            // Admin-entered remote URLs are shown as-is so the optimizer is not opened to arbitrary hosts.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt={alt} />
+          ) : (
+            <Image src={src} alt={alt} fill sizes="(max-width: 900px) 100vw, 240px" />
+          )
         ) : (
-          <Image src={src} alt={alt} fill sizes="(max-width: 900px) 100vw, 240px" />
+          <div className="library-card-placeholder" aria-hidden="true">
+            {component.manufacturer.slice(0, 2).toUpperCase()}
+          </div>
         )}
       </div>
       <div className="library-card-body">
